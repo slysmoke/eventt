@@ -114,8 +114,7 @@ internal fun loadOrderRows(
 ): List<OrderRow> {
     val since = now.minus(SNAPSHOT_FRESH).toEpochMilli()
     return ActiveOrderDao.getAll(characterId, corporationId).filter { it.state == "active" }.map { o ->
-        val scopeId = if (o.isBuyOrder) o.regionId.toLong() else o.locationId
-        val snap = MarketTopSnapshotDao.getWindow(o.typeId, scopeId, o.isBuyOrder, since).lastOrNull()
+        val snap = MarketTopSnapshotDao.getWindow(o.typeId, o.locationId, o.isBuyOrder, since).lastOrNull()
         val standing =
             StandingOrders.isManual(o.orderId) ||
                 (o.isBuyOrder && snap != null && !snap.bestIsMine && StandingOrders.isStanding(o.price, snap.bestPrice))

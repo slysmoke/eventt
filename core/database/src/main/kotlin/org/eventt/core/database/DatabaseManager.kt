@@ -655,11 +655,11 @@ object DatabaseManager {
                     responded_at INTEGER
                 )
                 """.trimIndent(),
-                // Top-of-book snapshot per ESI market tick (~5 min) for every (type, station/region)
+                // Top-of-book snapshot per ESI market tick (~5 min) for every (type, station)
                 // pair the user has an active order in — the raw history behind the Orders screen's
                 // competition metrics (time-on-top, distinct competitors, bot detection). scope_id
-                // is the station for sell orders and the region for buy orders (buy competition is
-                // regional). ts is ESI's own Last-Modified, so re-reads of the same cached response
+                // is the station for both sides; buy rows count every buy whose range reaches it
+                // (older region-scoped buy rows just age out). ts is ESI's own Last-Modified, so re-reads of the same cached response
                 // dedup via the primary key. Pruned after 7 days.
                 """
                 CREATE TABLE IF NOT EXISTS market_top_snapshots (

@@ -135,7 +135,7 @@ internal fun computeSellMetrics(
     historyCostBasis: Map<Int, Double>,
     taxConfig: CostBasisService.TaxConfig,
     comparisons: Map<Pair<Int, Long>, MarketComparison>,
-    competition: Map<Pair<Int, Long>, CompetitionService.Stats>,
+    competition: Map<Triple<Int, Long, Boolean>, CompetitionService.Stats>,
     relistDiscountPct: Double,
 ): SellOrderMetrics {
     val comparison = comparisons[order.typeId to order.locationId]
@@ -190,7 +190,7 @@ internal fun computeSellMetrics(
         )
     val isStanding = StandingOrders.isManual(order.orderId)
     val isBeaten = comparison?.bestSell != null && comparison.bestSell < order.price && !isStanding
-    val competitionStats = competition[order.typeId to order.locationId]
+    val competitionStats = competition[Triple(order.typeId, order.locationId, false)]
     return SellOrderMetrics(
         order,
         comparison,
@@ -217,7 +217,7 @@ internal fun SellOrdersTable(
     taxConfig: CostBasisService.TaxConfig,
     historyCostBasis: Map<Int, Double>,
     comparisons: Map<Pair<Int, Long>, MarketComparison>,
-    competition: Map<Pair<Int, Long>, CompetitionService.Stats>,
+    competition: Map<Triple<Int, Long, Boolean>, CompetitionService.Stats>,
     relistDiscountPct: Double,
     showBeatenOnly: Boolean,
     selectedOrderId: Long?,
@@ -409,7 +409,7 @@ internal fun computeBuyMetrics(
     order: CharacterOrder,
     taxConfig: CostBasisService.TaxConfig,
     comparisons: Map<Pair<Int, Long>, MarketComparison>,
-    competition: Map<Pair<Int, Long>, CompetitionService.Stats>,
+    competition: Map<Triple<Int, Long, Boolean>, CompetitionService.Stats>,
     marginRange: Int = MarginRange.STATION,
 ): BuyOrderMetrics {
     val comparison = comparisons[order.typeId to order.locationId]
@@ -425,8 +425,8 @@ internal fun computeBuyMetrics(
     val bestMarginPct = computeBestMarginPct(comparison, taxConfig, resale)
     val isStanding = StandingOrders.isManual(order.orderId) || StandingOrders.isStanding(order.price, comparison?.bestBuy)
     val isOverbid = comparison?.bestBuy != null && comparison.bestBuy > order.price && !isStanding
-    // Buy competition is scoped to the region, matching recordTopSnapshots.
-    val competitionStats = competition[order.typeId to order.regionId.toLong()]
+    // Buy competition is per station too (buys reaching it), matching recordTopSnapshots.
+    val competitionStats = competition[Triple(order.typeId, order.locationId, true)]
     return BuyOrderMetrics(
         order,
         comparison,
@@ -447,7 +447,7 @@ internal fun BuyOrdersTable(
     onSort: (SortCol) -> Unit,
     taxConfig: CostBasisService.TaxConfig,
     comparisons: Map<Pair<Int, Long>, MarketComparison>,
-    competition: Map<Pair<Int, Long>, CompetitionService.Stats>,
+    competition: Map<Triple<Int, Long, Boolean>, CompetitionService.Stats>,
     showOverbidOnly: Boolean,
     // Not read here — keys the metrics so a threshold change re-derives isStanding/isOverbid.
     standingPct: Double,

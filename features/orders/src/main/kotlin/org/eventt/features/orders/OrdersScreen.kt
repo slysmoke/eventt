@@ -415,7 +415,7 @@ fun OrdersScreen(context: ViewContext?) {
     // Competition stats per order book — keyed (typeId, station) for sells and (typeId, region)
     // for buys, matching how MarketTopSnapshotDao scopes each side. Station and region id spaces
     // don't overlap, so one map serves both tables.
-    var competitionStats by remember { mutableStateOf<Map<Pair<Int, Long>, CompetitionService.Stats>>(emptyMap()) }
+    var competitionStats by remember { mutableStateOf<Map<Triple<Int, Long, Boolean>, CompetitionService.Stats>>(emptyMap()) }
 
     // Ctrl+Z cycles only beaten orders when on (mirrors PendingOrdersQueue.onlyBeaten).
     var onlyBeaten by remember { mutableStateOf(PendingOrdersQueue.onlyBeaten) }
@@ -521,25 +521,26 @@ fun OrdersScreen(context: ViewContext?) {
                             // One entry per station this character actually has an active order at —
                             // bestSell only counts other sellers at that same station.
                             if ((needJumps || needBuyJumps) && graphReady.add(regionId)) JumpGraphService.ensureRegionGraph(regionId)
-                            ownOrdersForPair.map { it.locationId }.toSet().forEach { locationId ->
-                                // The book carries each order's system — the only way to place a structure.
-                                val systemId =
+                            // The book carries each order's system — the only way to place a structure.
+                            val systemOf =
+                                ownOrdersForPair.map { it.locationId }.toSet().associateWith { locationId ->
                                     all
                                         .firstOrNull {
                                             (it["order_id"] as? Number)?.toLong() in ownIds &&
                                                 (it["location_id"] as? Number)?.toLong() == locationId
                                         }?.let { (it["system_id"] as? Number)?.toInt() }
                                         ?: StaticDataDao.getStationById(locationId)?.systemId
+                                }
 
-                                fun distFrom(): Map<Int, Int> =
-                                    systemId
-                                        ?.let { sys ->
-                                            distances.getOrPut(sys) { JumpGraphService.bfsDistances(sys, regionId) }
-                                        }.orEmpty()
-                                val dist = if (needJumps) distFrom() else null
+                            fun distFrom(systemId: Int?): Map<Int, Int> =
+                                systemId
+                                    ?.let { sys -> distances.getOrPut(sys) { JumpGraphService.bfsDistances(sys, regionId) } }
+                                    .orEmpty()
+                            systemOf.forEach { (locationId, systemId) ->
+                                val dist = if (needJumps) distFrom(systemId) else null
                                 val bestBuy =
                                     buysElsewhere
-                                        .filter { buyReaches(it, locationId, systemId, ::distFrom) }
+                                        .filter { buyReaches(it, locationId, systemId) { distFrom(systemId) } }
                                         .mapNotNull { (it["price"] as? Number)?.toDouble() }
                                         .maxOrNull()
                                 val regionSells =
@@ -568,9 +569,12 @@ fun OrdersScreen(context: ViewContext?) {
                                     all,
                                     ownIds,
                                     sellStationIds = ownOrdersForPair.filter { !it.isBuyOrder }.map { it.locationId }.toSet(),
-                                    hasBuyOrders = ownOrdersForPair.any { it.isBuyOrder },
+                                    buyStations =
+                                        systemOf.filterKeys { loc ->
+                                            ownOrdersForPair.any { it.isBuyOrder && it.locationId == loc }
+                                        },
+                                    dist = ::distFrom,
                                     typeId = typeId,
-                                    regionId = regionId,
                                     ts = pairLastModified,
                                 )
                             }
@@ -622,13 +626,13 @@ fun OrdersScreen(context: ViewContext?) {
                         }
                     }
                     val statsSince = System.currentTimeMillis() - CompetitionService.WINDOW_MILLIS
-                    val stats = mutableMapOf<Pair<Int, Long>, CompetitionService.Stats>()
+                    val stats = mutableMapOf<Triple<Int, Long, Boolean>, CompetitionService.Stats>()
                     activeOrders
                         .filter { it.state == "active" }
                         .forEach { o ->
-                            val scopeId = if (o.isBuyOrder) o.regionId.toLong() else o.locationId
-                            stats.getOrPut(o.typeId to scopeId) {
-                                CompetitionService.compute(MarketTopSnapshotDao.getWindow(o.typeId, scopeId, o.isBuyOrder, statsSince))
+                            // Keyed by side too: buy and sell snapshots now share the station scope.
+                            stats.getOrPut(Triple(o.typeId, o.locationId, o.isBuyOrder)) {
+                                CompetitionService.compute(MarketTopSnapshotDao.getWindow(o.typeId, o.locationId, o.isBuyOrder, statsSince))
                             }
                         }
 

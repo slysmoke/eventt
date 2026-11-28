@@ -96,18 +96,6 @@ object MarketWatchService {
                 )
             val ownIds = orders.map { it.orderId }.toSet()
 
-            if (asOf != null) {
-                CompetitionService.recordTopSnapshots(
-                    book,
-                    ownIds,
-                    sellStationIds = orders.filter { !it.isBuyOrder }.map { it.locationId }.toSet(),
-                    hasBuyOrders = orders.any { it.isBuyOrder },
-                    typeId = typeId,
-                    regionId = regionId,
-                    ts = asOf,
-                )
-            }
-
             fun Map<String, Any?>.oid() = (get("order_id") as? Number)?.toLong()
 
             fun Map<String, Any?>.price() = (get("price") as? Number)?.toDouble()
@@ -125,6 +113,24 @@ object MarketWatchService {
                 sys?.let { distances.getOrPut(it) { JumpGraphService.bfsDistances(it, regionId) } }.orEmpty()
 
             val bookById = book.mapNotNull { m -> m.oid()?.let { it to m } }.toMap()
+            if (asOf != null) {
+                CompetitionService.recordTopSnapshots(
+                    book,
+                    ownIds,
+                    sellStationIds = orders.filter { !it.isBuyOrder }.map { it.locationId }.toSet(),
+                    buyStations =
+                        orders.filter { it.isBuyOrder }.associate { o ->
+                            o.locationId to
+                                (
+                                    (bookById[o.orderId]?.get("system_id") as? Number)?.toInt()
+                                        ?: StaticDataDao.getStationById(o.locationId)?.systemId
+                                )
+                        },
+                    dist = ::distFrom,
+                    typeId = typeId,
+                    ts = asOf,
+                )
+            }
             for (order in orders) {
                 val live = bookById[order.orderId] ?: continue
                 val livePrice = live.price() ?: continue

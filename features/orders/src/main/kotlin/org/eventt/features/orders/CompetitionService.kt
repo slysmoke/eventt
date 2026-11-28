@@ -44,18 +44,20 @@ object CompetitionService {
     private const val BOT_HOUR_COVERAGE = 16
 
     /**
-     * Persists the current best price per order book we hold an active order in: sell competition
-     * per station (undercutting is station-local), buy competition per region (any regional buy
-     * order can outbid ours). [ts] must be the ESI response's own Last-Modified so re-reads of a
-     * still-cached response dedup on the snapshot table's primary key instead of minting fake ticks.
+     * Persists the current best price per order book we hold an active order in, per station for
+     * both sides: sell competition is what sits at that station, buy competition is every buy whose
+     * range reaches it (see [buyReaches]) — same rule as the reprice target. [buyStations] maps each
+     * of our buy stations to its system; [dist] gives jumps from a system. [ts] must be the ESI
+     * response's own Last-Modified so re-reads of a still-cached response dedup on the snapshot
+     * table's primary key instead of minting fake ticks.
      */
     fun recordTopSnapshots(
         book: List<Map<String, Any?>>,
         ownIds: Set<Long>,
         sellStationIds: Set<Long>,
-        hasBuyOrders: Boolean,
+        buyStations: Map<Long, Int?>,
+        dist: (Int?) -> Map<Int, Int>,
         typeId: Int,
-        regionId: Int,
         ts: Long,
     ) {
         fun record(
@@ -74,11 +76,11 @@ object CompetitionService {
                 .minByOrNull { (it["price"] as? Number)?.toDouble() ?: Double.MAX_VALUE }
                 ?.let { record(it, locationId, isBuy = false) }
         }
-        if (hasBuyOrders) {
+        buyStations.forEach { (locationId, systemId) ->
             book
-                .filter { it["is_buy_order"] as? Boolean ?: false }
+                .filter { (it["is_buy_order"] as? Boolean ?: false) && buyReaches(it, locationId, systemId) { dist(systemId) } }
                 .maxByOrNull { (it["price"] as? Number)?.toDouble() ?: Double.MIN_VALUE }
-                ?.let { record(it, regionId.toLong(), isBuy = true) }
+                ?.let { record(it, locationId, isBuy = true) }
         }
     }
 
