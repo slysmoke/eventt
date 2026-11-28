@@ -257,15 +257,48 @@ internal fun CharacterOrder.isBeatenBy(comp: MarketComparison?): Boolean =
     }
 
 /**
+ * Whether a buy order from the ESI region book reaches [stationId] (in [systemId]) — i.e. a seller
+ * standing there would see it and could fill it. Uses the book's own system_id, so citadels work
+ * without a structure lookup. [dist] (jumps from [systemId]) is only called for N-jump ranges.
+ */
+internal fun buyReaches(
+    order: Map<String, Any?>,
+    stationId: Long,
+    systemId: Int?,
+    dist: () -> Map<Int, Int>,
+): Boolean {
+    if ((order["location_id"] as? Number)?.toLong() == stationId) return true
+    val sys = (order["system_id"] as? Number)?.toInt()
+    return when (val range = order["range"] as? String ?: "station") {
+        "region" -> {
+            true
+        }
+
+        "station" -> {
+            false
+        }
+
+        "solarsystem" -> {
+            sys != null && sys == systemId
+        }
+
+        else -> {
+            val jumps = range.toIntOrNull()
+            jumps != null && sys != null && systemId != null && (dist()[sys] ?: Int.MAX_VALUE) <= jumps
+        }
+    }
+}
+
+/**
  * Best competing prices for a (typeId, locationId) pair, excluding the character's own orders.
  * bestSell is scoped to that exact station — buyers browsing a station's sell listings never see
  * ones sitting elsewhere in the region, so only same-station supply actually competes with a sell
- * order. bestBuy stays region-wide (same value across every station in the region): buy orders
- * carry a range and compete across the whole region regardless of where they're placed.
+ * order. bestBuy is every buy that reaches that station by its range (see [buyReaches]): a buy
+ * parked elsewhere with range Station doesn't compete with ours, a region-range one does.
  */
 internal data class MarketComparison(
     val bestSell: Double?, // lowest sell from others at the same station — null means no sell competition there
-    val bestBuy: Double?, // highest region-wide buy from others — null means no buy competition
+    val bestBuy: Double?, // highest buy from others reaching this station — null means no buy competition
     // Every sell from others in the region as (price, jumps from this location's system) — the
     // buy-side margin's resale pool when its range is wider than the station (buy orders parked in
     // a structure near the hub). Jumps are Int.MAX_VALUE when not computed (Station/Region range).
@@ -477,29 +510,38 @@ fun OrdersScreen(context: ViewContext?) {
                                 all.filter {
                                     !(it["is_buy_order"] as? Boolean ?: false) && (it["order_id"] as? Number)?.toLong() !in ownIds
                                 }
-                            val bestBuy =
-                                all
-                                    .filter {
-                                        (it["is_buy_order"] as? Boolean ?: false) && (it["order_id"] as? Number)?.toLong() !in ownIds
-                                    }.mapNotNull { (it["price"] as? Number)?.toDouble() }
-                                    .maxOrNull()
+                            val buysElsewhere =
+                                all.filter {
+                                    (it["is_buy_order"] as? Boolean ?: false) && (it["order_id"] as? Number)?.toLong() !in ownIds
+                                }
+                            // Jump-ranged competing buys need the region graph to tell whether they reach us.
+                            val needBuyJumps =
+                                ownOrdersForPair.any { it.isBuyOrder } &&
+                                    buysElsewhere.any { (it["range"] as? String)?.toIntOrNull() != null }
                             // One entry per station this character actually has an active order at —
                             // bestSell only counts other sellers at that same station.
-                            if (needJumps && graphReady.add(regionId)) JumpGraphService.ensureRegionGraph(regionId)
+                            if ((needJumps || needBuyJumps) && graphReady.add(regionId)) JumpGraphService.ensureRegionGraph(regionId)
                             ownOrdersForPair.map { it.locationId }.toSet().forEach { locationId ->
                                 // The book carries each order's system — the only way to place a structure.
                                 val systemId =
-                                    if (!needJumps) {
-                                        null
-                                    } else {
-                                        all
-                                            .firstOrNull {
-                                                (it["order_id"] as? Number)?.toLong() in ownIds &&
-                                                    (it["location_id"] as? Number)?.toLong() == locationId
-                                            }?.let { (it["system_id"] as? Number)?.toInt() }
-                                            ?: StaticDataDao.getStationById(locationId)?.systemId
-                                    }
-                                val dist = systemId?.let { sys -> distances.getOrPut(sys) { JumpGraphService.bfsDistances(sys, regionId) } }
+                                    all
+                                        .firstOrNull {
+                                            (it["order_id"] as? Number)?.toLong() in ownIds &&
+                                                (it["location_id"] as? Number)?.toLong() == locationId
+                                        }?.let { (it["system_id"] as? Number)?.toInt() }
+                                        ?: StaticDataDao.getStationById(locationId)?.systemId
+
+                                fun distFrom(): Map<Int, Int> =
+                                    systemId
+                                        ?.let { sys ->
+                                            distances.getOrPut(sys) { JumpGraphService.bfsDistances(sys, regionId) }
+                                        }.orEmpty()
+                                val dist = if (needJumps) distFrom() else null
+                                val bestBuy =
+                                    buysElsewhere
+                                        .filter { buyReaches(it, locationId, systemId, ::distFrom) }
+                                        .mapNotNull { (it["price"] as? Number)?.toDouble() }
+                                        .maxOrNull()
                                 val regionSells =
                                     sellersElsewhere.mapNotNull { o ->
                                         val price = (o["price"] as? Number)?.toDouble() ?: return@mapNotNull null

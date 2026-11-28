@@ -282,4 +282,26 @@ class OrdersScreenTest {
         merged.relistCount shouldBe 0
         merged.price shouldBe 100.0
     }
+
+    @Test
+    fun `buyReaches counts only buys whose range covers our station`() {
+        val jita = 60003760L
+        val jitaSys = 30000142
+        val perimeter = 30000144
+        val dist = { mapOf(jitaSys to 0, perimeter to 1) }
+
+        fun buy(
+            loc: Long,
+            sys: Int,
+            range: String,
+        ) = mapOf<String, Any?>("location_id" to loc, "system_id" to sys, "range" to range)
+
+        buyReaches(buy(jita, jitaSys, "station"), jita, jitaSys, dist) shouldBe true
+        buyReaches(buy(1L, 30000001, "station"), jita, jitaSys, dist) shouldBe false // Airaken, range Station
+        buyReaches(buy(2L, 30000001, "region"), jita, jitaSys, dist) shouldBe true
+        buyReaches(buy(3L, jitaSys, "solarsystem"), jita, jitaSys, dist) shouldBe true
+        buyReaches(buy(4L, perimeter, "solarsystem"), jita, jitaSys, dist) shouldBe false
+        buyReaches(buy(5L, perimeter, "1"), jita, jitaSys, dist) shouldBe true
+        buyReaches(buy(6L, 30000001, "5"), jita, jitaSys, dist) shouldBe false // not within reach
+    }
 }

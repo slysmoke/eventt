@@ -14,6 +14,7 @@ import org.eventt.core.database.MarketTopSnapshotDao
 import org.eventt.core.database.StaticDataDao
 import org.eventt.core.esi.EsiClient
 import org.eventt.core.model.stringBlocking
+import org.eventt.core.staticdata.JumpGraphService
 import org.eventt.orders.generated.resources.*
 
 internal const val NOTIFY_BEATEN_SETTING = "orders.notify_beaten"
@@ -70,7 +71,7 @@ object MarketWatchService {
         previouslyBeaten = null
     }
 
-    private fun sweep() {
+    private suspend fun sweep() {
         ActiveOrdersSyncService.syncAll()
         val active = ActiveOrderDao.getAll().filter { it.state == "active" }
         if (active.isEmpty()) return
@@ -115,6 +116,14 @@ object MarketWatchService {
 
             fun Map<String, Any?>.loc() = (get("location_id") as? Number)?.toLong()
 
+            if (orders.any { it.isBuyOrder } && book.any { it.isBuy() && (it["range"] as? String)?.toIntOrNull() != null }) {
+                runCatching { JumpGraphService.ensureRegionGraph(regionId) }
+            }
+            val distances = mutableMapOf<Int, Map<Int, Int>>()
+
+            fun distFrom(sys: Int?): Map<Int, Int> =
+                sys?.let { distances.getOrPut(it) { JumpGraphService.bfsDistances(it, regionId) } }.orEmpty()
+
             val bookById = book.mapNotNull { m -> m.oid()?.let { it to m } }.toMap()
             for (order in orders) {
                 val live = bookById[order.orderId] ?: continue
@@ -136,14 +145,17 @@ object MarketWatchService {
                     ActiveOrderDao.bumpRelistStats(order.orderId, ownerChar, livePrice, fee, asOf)
                 }
 
-                // ponytail: buy-side beaten is region-wide, without the citadel jump-range
-                // reachability the Orders screen applies — port isBuyOrderReachable here if
-                // ranged-buy false positives ever get reported.
                 val isBeaten =
                     if (StandingOrders.isManual(order.orderId)) {
                         false
                     } else if (order.isBuyOrder) {
-                        val bestBuy = book.filter { it.isBuy() && (it.oid() ?: -1L) !in ownIds }.mapNotNull { it.price() }.maxOrNull()
+                        val sys = (live["system_id"] as? Number)?.toInt()
+                        val bestBuy =
+                            book
+                                .filter { it.isBuy() && (it.oid() ?: -1L) !in ownIds }
+                                .filter { buyReaches(it, order.locationId, sys) { distFrom(sys) } }
+                                .mapNotNull { it.price() }
+                                .maxOrNull()
                         bestBuy != null && bestBuy > livePrice && !StandingOrders.isStanding(livePrice, bestBuy)
                     } else {
                         book.any {
