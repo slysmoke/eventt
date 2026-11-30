@@ -1,9 +1,13 @@
 package org.eventt
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,9 +35,12 @@ import org.eventt.features.p2pmarket.GiveawayAutomation
 import org.eventt.notify.TrayNotifier
 import org.eventt.ui.EventtApp
 import org.jetbrains.compose.resources.painterResource
+import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.LocalDate
+import java.util.prefs.Preferences
 import javax.swing.JOptionPane
 import kotlin.system.exitProcess
 
@@ -59,6 +66,49 @@ private fun acquireSingleInstanceLockOrExit() {
 }
 
 private const val ESI_HISTORY_MONTHS = 14L
+
+// Same Preferences store the Trade Calc overlay keeps its position in.
+private val mainWindowPrefs = Preferences.userRoot().node("org/eve/trader/main")
+
+/** Last saved size/position/maximized state; falls back to centered 1200×800 when unknown or off-screen. */
+private fun restoredMainWindowState(): WindowState {
+    val w = mainWindowPrefs.getInt("w", 1200)
+    val h = mainWindowPrefs.getInt("h", 800)
+    val x = mainWindowPrefs.getInt("x", Int.MIN_VALUE)
+    val y = mainWindowPrefs.getInt("y", Int.MIN_VALUE)
+    // A monitor unplugged since last run would otherwise open the window somewhere unreachable.
+    val onScreen =
+        x != Int.MIN_VALUE &&
+            GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.any {
+                it.defaultConfiguration.bounds.intersects(Rectangle(x, y, w, h))
+            }
+    return WindowState(
+        placement = if (mainWindowPrefs.getBoolean("maximized", false)) WindowPlacement.Maximized else WindowPlacement.Floating,
+        position = if (onScreen) WindowPosition(x.dp, y.dp) else WindowPosition.PlatformDefault,
+        size = DpSize(w.dp, h.dp),
+    )
+}
+
+private fun saveMainWindowState(state: WindowState) {
+    mainWindowPrefs.putBoolean("maximized", state.placement == WindowPlacement.Maximized)
+    // While maximized, size/position are the maximized ones — keep the last floating bounds instead.
+    if (state.placement != WindowPlacement.Floating) return
+    mainWindowPrefs.putInt(
+        "w",
+        state.size.width.value
+            .toInt(),
+    )
+    mainWindowPrefs.putInt(
+        "h",
+        state.size.height.value
+            .toInt(),
+    )
+    val pos = state.position
+    if (pos is WindowPosition.Absolute) {
+        mainWindowPrefs.putInt("x", pos.x.value.toInt())
+        mainWindowPrefs.putInt("y", pos.y.value.toInt())
+    }
+}
 
 fun main() {
     // Linux/XWayland (seen on Hyprland + NVIDIA): with vsync on, skiko's shared frame loop blocks
@@ -141,11 +191,13 @@ fun main() {
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { NostrIdentityService.followAppCharacterSelection() }
 
     application {
+        val windowState = remember { restoredMainWindowState() }
         Window(
             title = "EVE Night Trade Tools",
-            state = rememberWindowState(width = 1200.dp, height = 800.dp),
+            state = windowState,
             icon = painterResource(Res.drawable.icon),
             onCloseRequest = {
+                saveMainWindowState(windowState)
                 GlobalHotkeyService.stop()
                 MarketLogWatcher.stop()
                 MarketWatchService.stop()
