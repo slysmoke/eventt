@@ -86,8 +86,8 @@ fun DashboardScreen(
     val corpName = (context as? ViewContext.Corporation)?.corporationName
     val actingCharId = context?.actingCharId
     // Combined mode aggregates the local DB across every character and corporation (DAO calls
-    // with no character/corporation filter) instead of the selected context. ESI sync is skipped
-    // there — it authorizes as one character; each context refreshes its own data when viewed.
+    // with no character/corporation filter) instead of the selected context, and syncs every
+    // character's and tracked corp's wallet via WalletSyncService.syncAll.
     var combined by remember { mutableStateOf(false) }
     var range by remember { mutableStateOf(Range.M1) }
     var stacked by remember { mutableStateOf(false) }
@@ -158,7 +158,16 @@ fun DashboardScreen(
             }
 
             val acting = actingCharId
-            if (acting != null && !combined) {
+            if (combined) {
+                // Every character's and tracked corp's journal + transactions; without this the
+                // combined view only ever saw the startup sync (or LeaderboardPublisher's, if on).
+                WalletSyncService.syncAll()
+                try {
+                    snap = load(null)
+                } catch (e: Exception) {
+                    AppLog.warn("Dashboard", e)
+                }
+            } else if (acting != null) {
                 // Journal + transactions + the active order book, the same per-context syncs the
                 // Wallet and Orders screens run, then reload with the live wallet balance on top.
                 val live =
