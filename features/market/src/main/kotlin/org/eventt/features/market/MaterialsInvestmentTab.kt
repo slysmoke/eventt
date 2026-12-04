@@ -663,7 +663,7 @@ internal fun MaterialsInvestmentTab(
                                                 withContext(Dispatchers.IO) { AssetDao.getByCharacter(id) }
                                                     .filter { stationSnap == null || it.stationId == stationSnap }
                                                     .groupBy { it.typeId }
-                                                    .mapValues { (_, assets) -> assets.sumOf { it.quantity }.toLong() }
+                                                    .mapValues { (_, assets) -> assets.sumOf { it.quantity.toLong() } }
                                             }
 
                                         val myOrdersByType =

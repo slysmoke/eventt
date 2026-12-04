@@ -71,7 +71,7 @@ class DashboardBodyTest {
                     CostBasisService.InventoryItem(
                         id,
                         "Item $id",
-                        1000 * (i + 1),
+                        1000L * (i + 1),
                         100.0 + i,
                         100.0 * 1000 * (i + 1),
                         oldestLotDate =

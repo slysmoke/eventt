@@ -481,3 +481,5 @@ internal fun timeLeftColor(seconds: Long): Color =
     }
 
 internal fun formatNumber(value: Int): String = formatVolume(value.toLong())
+
+internal fun formatNumber(value: Long): String = formatVolume(value)

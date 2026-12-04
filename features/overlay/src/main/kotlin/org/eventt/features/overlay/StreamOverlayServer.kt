@@ -68,7 +68,7 @@ data class OverlaySale(
 data class OverlayItem(
     val typeId: Int,
     val name: String,
-    val qty: Int,
+    val qty: Long,
     val profit: Double,
 )
 
@@ -314,7 +314,7 @@ object StreamOverlayServer {
                 totals.sells
                     .groupBy { it.typeId }
                     .map { (typeId, sells) ->
-                        OverlayItem(typeId, names.getValue(typeId), sells.sumOf { it.qty }, sells.sumOf { it.profit })
+                        OverlayItem(typeId, names.getValue(typeId), sells.sumOf { it.qty.toLong() }, sells.sumOf { it.profit })
                     }.sortedByDescending { it.profit }
                     .take(TOP_ITEMS),
             profitSeries =

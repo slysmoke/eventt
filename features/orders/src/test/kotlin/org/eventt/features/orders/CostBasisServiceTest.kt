@@ -67,6 +67,20 @@ class CostBasisServiceTest {
     ) = WalletDao.RawTxRecord(date, typeId, "Tritanium", qty, price, isBuy = false, isP2p = true)
 
     @Test
+    fun `a stack past Int max stays in inventory`() {
+        stubTransactions(
+            buy("2026-09-08", 2_000_000_000, 20.0),
+            buy("2026-09-09", 1_000_000_000, 20.0),
+        )
+
+        CostBasisService
+            .compute(characterId = 1)
+            .inventory
+            .getValue(TYPE_ID)
+            .remainingQty shouldBe 3_000_000_000L
+    }
+
+    @Test
     fun `holding cycle restarts when a position is rebought after being fully sold`() {
         stubTransactions(
             buy("2026-07-17", 5, 241.0),
@@ -352,7 +366,8 @@ class CostBasisServiceTest {
             cost: Double,
             stock: Map<String, Double>,
         ) = FifoResult(
-            inventory = mapOf(TYPE_ID to InventoryItem(TYPE_ID, "Tritanium", qty, cost / qty, cost, oldestLotDate = "2026-01-0$qty")),
+            inventory =
+                mapOf(TYPE_ID to InventoryItem(TYPE_ID, "Tritanium", qty.toLong(), cost / qty, cost, oldestLotDate = "2026-01-0$qty")),
             realizedSells = emptyList(),
             taxConfig = TaxConfig(),
             stockCostByDay = stock,

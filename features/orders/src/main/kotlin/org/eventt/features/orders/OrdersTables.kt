@@ -757,7 +757,7 @@ internal fun InventoryTable(
     var sortCol by remember { mutableStateOf(InventorySortCol.NAME) }
     var sortDir by remember { mutableStateOf(SortDir.ASC) }
     var writeOffTarget by remember { mutableStateOf<CostBasisService.InventoryItem?>(null) }
-    var writeOffDefaultQty by remember { mutableStateOf(0) }
+    var writeOffDefaultQty by remember { mutableStateOf(0L) }
     var showHistory by remember { mutableStateOf(false) }
     var showReconcile by remember { mutableStateOf(false) }
     var showAddPurchase by remember { mutableStateOf(false) }
@@ -989,7 +989,7 @@ internal fun InventoryTable(
 @Composable
 private fun WriteOffDialog(
     item: CostBasisService.InventoryItem,
-    defaultQuantity: Int,
+    defaultQuantity: Long,
     onDismiss: () -> Unit,
     onConfirm: (quantity: Int, reason: String) -> Unit,
 ) {
@@ -1124,7 +1124,7 @@ private fun ReconcileDialog(
     corporationId: Int?,
     actingCharId: Int,
     onDismiss: () -> Unit,
-    onWriteOff: (CostBasisService.InventoryItem, shortfall: Int) -> Unit,
+    onWriteOff: (CostBasisService.InventoryItem, shortfall: Long) -> Unit,
 ) {
     var state by remember { mutableStateOf<ReconcileState>(ReconcileState.Loading) }
 

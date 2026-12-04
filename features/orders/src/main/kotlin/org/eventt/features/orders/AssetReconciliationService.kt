@@ -25,10 +25,10 @@ object AssetReconciliationService {
     data class Discrepancy(
         val typeId: Int,
         val typeName: String,
-        val fifoQty: Int,
-        val actualQty: Int,
+        val fifoQty: Long,
+        val actualQty: Long,
     ) {
-        val shortfall: Int get() = fifoQty - actualQty
+        val shortfall: Long get() = fifoQty - actualQty
     }
 
     private val IN_FLIGHT_CONTRACT_STATUSES = setOf("outstanding", "in_progress")
@@ -60,13 +60,13 @@ object AssetReconciliationService {
                     return emptyList()
                 }
             }
-        val heldByType = assets.groupBy { it.typeId }.mapValues { (_, rows) -> rows.sumOf { it.quantity } }
+        val heldByType = assets.groupBy { it.typeId }.mapValues { (_, rows) -> rows.sumOf { it.quantity.toLong() } }
 
         val listedByType =
             sellOrders
                 .filter { it.state == "active" }
                 .groupBy { it.typeId }
-                .mapValues { (_, orders) -> orders.sumOf { it.volumeRemaining } }
+                .mapValues { (_, orders) -> orders.sumOf { it.volumeRemaining.toLong() } }
 
         val inTransitByType =
             ContractDao
@@ -76,9 +76,9 @@ object AssetReconciliationService {
                 .flatMap { ContractDao.getItemsForContract(it.contractId) }
                 .filter { it.isIncluded }
                 .groupBy { it.typeId }
-                .mapValues { (_, items) -> items.sumOf { it.quantity } }
+                .mapValues { (_, items) -> items.sumOf { it.quantity.toLong() } }
 
-        fun actualFor(typeId: Int) = (heldByType[typeId] ?: 0) + (listedByType[typeId] ?: 0) + (inTransitByType[typeId] ?: 0)
+        fun actualFor(typeId: Int) = (heldByType[typeId] ?: 0L) + (listedByType[typeId] ?: 0L) + (inTransitByType[typeId] ?: 0L)
 
         // Only a shortfall (FIFO says more than accounted-for) is a write-off candidate. A surplus
         // (manufactured, gifted, or otherwise acquired outside the market) isn't a FIFO integrity

@@ -131,7 +131,7 @@ internal data class Manifest(
 
 /** Stock of the current item in the FIFO ledger. */
 internal data class Holding(
-    val qty: Int,
+    val qty: Long,
     val avgCost: Double,
 )
 

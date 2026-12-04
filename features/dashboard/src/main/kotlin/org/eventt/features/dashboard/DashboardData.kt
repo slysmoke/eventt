@@ -151,7 +151,7 @@ internal suspend fun jitaSellPrices(typeIds: Set<Int>): Map<Int, Double> =
 internal data class Position(
     val typeId: Int,
     val name: String,
-    val qty: Int,
+    val qty: Long,
     val avgCost: Double,
     val cost: Double,
     // Jita sell, and what selling there would net after tax and broker fee.
@@ -243,7 +243,7 @@ internal fun rangeStats(
     val active = days.filter { it.realized != 0.0 }
     val start = days.firstOrNull()?.netWorth ?: 0.0
     val change = (days.lastOrNull()?.netWorth ?: 0.0) - start
-    val qty = s.sumOf { it.qty }
+    val qty = s.sumOf { it.qty.toLong() }
     val capital = if (days.isEmpty()) 0.0 else days.sumOf { it.escrow + it.stock } / days.size
     val roi = if (capital > 0) s.sumOf { it.profit } / capital * 100 else null
     return RangeStats(
@@ -271,7 +271,7 @@ internal fun rangeStats(
 internal data class ItemPnl(
     val typeId: Int,
     val name: String,
-    val qty: Int,
+    val qty: Long,
     val profit: Double,
     val marginPct: Double?,
     val lastSold: String,
@@ -292,18 +292,18 @@ internal fun itemPnl(
             ItemPnl(
                 typeId,
                 nameOf(typeId),
-                list.sumOf { it.qty },
+                list.sumOf { it.qty.toLong() },
                 profit,
                 if (cost > 0) profit / cost * 100 else null,
                 list.maxOf { it.date },
-                list.sumOf { it.heldDays * it.qty } / list.sumOf { it.qty },
+                list.sumOf { it.heldDays * it.qty } / list.sumOf { it.qty.toLong() },
             )
         }.sortedByDescending { it.profit }
 
 internal data class StationPnl(
     val locationId: Long,
     val name: String,
-    val qty: Int,
+    val qty: Long,
     val profit: Double,
     val marginPct: Double?,
     val lastSold: String,
@@ -324,7 +324,7 @@ internal fun stationPnl(
             StationPnl(
                 locationId,
                 nameOf(locationId),
-                list.sumOf { it.qty },
+                list.sumOf { it.qty.toLong() },
                 profit,
                 if (cost > 0) profit / cost * 100 else null,
                 list.maxOf { it.date },

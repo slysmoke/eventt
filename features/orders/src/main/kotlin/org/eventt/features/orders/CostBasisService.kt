@@ -28,7 +28,7 @@ object CostBasisService {
     data class InventoryItem(
         val typeId: Int,
         val typeName: String,
-        val remainingQty: Int,
+        val remainingQty: Long,
         val avgCostBasis: Double, // per unit, includes buy broker fee
         val totalCostBasis: Double,
         // Purchase date of the oldest remaining FIFO lot — how long the capital in this
@@ -111,7 +111,7 @@ object CostBasisService {
             inventory[typeId]?.avgCostBasis?.let { return it }
             val sells = realizedByType[typeId] ?: return null
             if (sells.isEmpty()) return null
-            val totalQty = sells.sumOf { it.qty }.toDouble()
+            val totalQty = sells.sumOf { it.qty.toDouble() }
             return if (totalQty > 0) sells.sumOf { it.costBasis * it.qty } / totalQty else null
         }
     }
@@ -286,7 +286,7 @@ object CostBasisService {
         val inventory =
             lots
                 .mapValues { (typeId, queue) ->
-                    val qty = queue.sumOf { it.qty }
+                    val qty = queue.sumOf { it.qty.toLong() }
                     val cost = queue.sumOf { it.qty.toDouble() * it.cost }
                     InventoryItem(
                         typeId,
