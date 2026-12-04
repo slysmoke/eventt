@@ -49,16 +49,17 @@
     <string name="col_amount">Amount</string>
     <string name="col_tax">Tax</string>
     <string name="no_pnl_desc">Need journal entries to calculate P&amp;L.</string>
-    <string name="cash_flow">Cash Flow</string>
+    <string name="cash_flow">Trading Cash Flow</string>
     <string name="income">Income</string>
     <string name="expenses">Expenses</string>
     <string name="avg_margin_realized">Avg Margin (realized)</string>
     <string name="profitable_days">Profitable Days</string>
     <string name="daily_realized_pnl_30d">Daily Realized P&amp;L — 30d</string>
-    <string name="daily_cash_flow">Daily Cash Flow</string>
+    <string name="daily_cash_flow">Daily Balance Change</string>
     <string name="daily_breakdown">Daily Breakdown</string>
     <string name="net">Net</string>
-    <string name="tip_cash_flow">ISK actually in and out of the wallet: sales minus purchases, taxes and fees. Buying stock shows as a loss here even if you'll sell it at a profit later.</string>
+    <string name="tip_cash_flow">ISK traded in and out: sales minus purchases, taxes and fees. Buys count when they fill — ISK parked in buy-order escrow is still yours. Buying stock shows as a loss here even if you'll sell it at a profit later.</string>
+    <string name="tip_balance_change">Every wallet journal entry summed: what the wallet balance actually moved by, including ISK put into or returned from buy-order escrow, contracts and transfers.</string>
     <string name="tip_realized_pnl">Profit on what you actually sold: sale price minus what those same units cost you (FIFO — first bought, first sold), after fees. Unsold stock doesn't count.</string>
     <string name="period_all">All</string>
     <string name="kpi_realized">Realized P&amp;L</string>
@@ -84,5 +85,5 @@
     <string name="w_today">today</string>
     <string name="w_all">all time</string>
     <string name="kpi_realized_w">Realized · %1$s</string>
-    <string name="kpi_cash_w">Cash flow · %1$s</string>
+    <string name="kpi_cash_w">Balance change · %1$s</string>
 </resources>

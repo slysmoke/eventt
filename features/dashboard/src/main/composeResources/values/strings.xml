@@ -24,7 +24,7 @@
     <string name="stock_cost">Stock @ cost</string>
     <string name="stock_market">Stock @ Jita</string>
     <string name="realized">Realized</string>
-    <string name="cash_flow">Cash flow</string>
+    <string name="cash_flow">Trading cash flow</string>
     <string name="n_buy_orders">%1$s buy orders</string>
     <string name="n_types">%1$s types</string>
     <string name="margin_n">margin %1$s</string>
@@ -35,7 +35,7 @@
     <string name="tip_escrow">ISK reserved by open buy orders (price × remaining). Skills can lower the real escrow, so this is the upper bound.</string>
     <string name="tip_stock">Unsold items at what they cost you (FIFO, including the buy broker fee) — includes items listed in sell orders.</string>
     <string name="tip_stock_market">The same stock at the lowest Jita 4-4 sell, after sales tax and broker fee; below it, the unrealized profit.</string>
-    <string name="tip_cash_flow">ISK actually in and out of the wallet over the range: sales minus purchases, taxes and fees. Buying stock shows as a loss here even if you'll sell it at a profit later.</string>
+    <string name="tip_cash_flow">ISK traded in and out over the range: sales minus purchases, taxes and fees. Buys count when they fill — ISK parked in buy-order escrow is still yours. Buying stock shows as a loss here even if you'll sell it at a profit later.</string>
     <string name="tip_realized_pnl">Profit on what you actually sold over the range: sale price minus what those same units cost you (FIFO — first bought, first sold), after fees. Unsold stock doesn't count.</string>
     <string name="st_realized">Realized P&amp;L</string>
     <string name="st_avg_day">Average per day</string>

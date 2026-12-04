@@ -49,16 +49,17 @@
     <string name="col_amount">Сумма</string>
     <string name="col_tax">Налог</string>
     <string name="no_pnl_desc">Для расчёта прибыли нужны записи журнала.</string>
-    <string name="cash_flow">Денежный поток</string>
+    <string name="cash_flow">Торговый ден. поток</string>
     <string name="income">Доход</string>
     <string name="expenses">Расходы</string>
     <string name="avg_margin_realized">Средняя маржа (реализ.)</string>
     <string name="profitable_days">Прибыльные дни</string>
     <string name="daily_realized_pnl_30d">Реализованная прибыль по дням — 30 дн.</string>
-    <string name="daily_cash_flow">Денежный поток по дням</string>
+    <string name="daily_cash_flow">Изменение баланса по дням</string>
     <string name="daily_breakdown">Разбивка по дням</string>
     <string name="net">Итого</string>
-    <string name="tip_cash_flow">Реальное движение ISK по кошельку: продажи минус покупки, налоги и комиссии. Закупка товара здесь выглядит как минус, даже если потом вы продадите его с прибылью.</string>
+    <string name="tip_cash_flow">Торговый поток ISK: продажи минус покупки, налоги и комиссии. Покупка учитывается при исполнении — ISK в escrow buy-ордеров всё ещё ваши. Закупка товара здесь выглядит как минус, даже если потом вы продадите его с прибылью.</string>
+    <string name="tip_balance_change">Сумма всех записей журнала: на сколько реально изменился баланс кошелька, включая ISK, ушедшие в escrow buy-ордеров или вернувшиеся оттуда, контракты и переводы.</string>
     <string name="tip_realized_pnl">Прибыль с того, что вы реально продали: цена продажи минус стоимость именно этих единиц (FIFO — первыми продаются первые купленные), после комиссий. Непроданный товар не учитывается.</string>
     <string name="period_all">Всё</string>
     <string name="kpi_realized">Реализ. P&amp;L</string>
@@ -84,5 +85,5 @@
     <string name="w_today">сегодня</string>
     <string name="w_all">всё время</string>
     <string name="kpi_realized_w">Реализ. · %1$s</string>
-    <string name="kpi_cash_w">Ден. поток · %1$s</string>
+    <string name="kpi_cash_w">Изм. баланса · %1$s</string>
 </resources>

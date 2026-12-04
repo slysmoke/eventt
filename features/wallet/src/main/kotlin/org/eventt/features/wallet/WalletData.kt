@@ -107,13 +107,17 @@ internal fun walletTotals(
 ): WalletTotals {
     val t = tx.inPeriod(p, today) { it.day }
     val j = journal.inPeriod(p, today) { it.day }
+    val sales = t.filter { !it.isBuy }.sumOf { it.total }
+    val purchases = t.filter { it.isBuy }.sumOf { it.total }
+    val fees = -j.filter { isFee(it.refType) }.sumOf { it.amount }
     return WalletTotals(
-        sales = t.filter { !it.isBuy }.sumOf { it.total },
+        sales = sales,
         sells = t.count { !it.isBuy },
-        purchases = t.filter { it.isBuy }.sumOf { it.total },
+        purchases = purchases,
         buys = t.count { it.isBuy },
-        fees = -j.filter { isFee(it.refType) }.sumOf { it.amount },
-        cashFlow = j.sumOf { it.amount },
+        fees = fees,
+        // Escrow is still our ISK, so placing/cancelling buy orders isn't a flow — only fills are.
+        cashFlow = sales - purchases - fees,
         realized = fifo?.realizedSells?.inPeriod(p, today) { it.date.take(10) }?.sumOf { it.profit },
         items = t.map { it.typeId }.distinct().size,
     )

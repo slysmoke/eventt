@@ -485,10 +485,10 @@ private fun PnlTab(
             }
         }
         Strip {
-            PnlKpi(Res.string.kpi_cash_w, wToday, window.todayNet, Res.string.tip_cash_flow)
-            PnlKpi(Res.string.kpi_cash_w, "7d", window.net7d, Res.string.tip_cash_flow)
-            PnlKpi(Res.string.kpi_cash_w, "30d", window.net30d, Res.string.tip_cash_flow)
-            PnlKpi(Res.string.kpi_cash_w, wAll, window.netAll, Res.string.tip_cash_flow)
+            PnlKpi(Res.string.kpi_cash_w, wToday, window.todayNet, Res.string.tip_balance_change)
+            PnlKpi(Res.string.kpi_cash_w, "7d", window.net7d, Res.string.tip_balance_change)
+            PnlKpi(Res.string.kpi_cash_w, "30d", window.net30d, Res.string.tip_balance_change)
+            PnlKpi(Res.string.kpi_cash_w, wAll, window.netAll, Res.string.tip_balance_change)
             Kpi(stringResource(Res.string.income), formatIsk(window.incomeAll), null, null, BUY_DOT)
             Kpi(stringResource(Res.string.expenses), formatIsk(window.expensesAll), null, null, SELL_DOT, last = true)
         }

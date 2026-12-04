@@ -73,7 +73,7 @@ class WalletBodyTest {
         t.sells shouldBe 2
         t.purchases shouldBe 100.0
         t.fees shouldBe 8.0
-        t.cashFlow shouldBe 42.0
+        t.cashFlow shouldBe 92.0
         t.items shouldBe 2
         t.realized shouldBe null
         walletTotals(txs, journal, null, Period.ALL, today).purchases shouldBe 1100.0
