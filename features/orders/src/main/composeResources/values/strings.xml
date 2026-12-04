@@ -200,4 +200,8 @@
     <string name="tip_standing_threshold">Buy orders at least this far under the best bid are dip orders waiting for a price drop: they are not shown as outbid, skipped by the Ctrl+Z beaten cycle and the beaten notification, and left out of the Dashboard's attention list.</string>
     <string name="notify_on">Notify</string>
     <string name="recalc_short">Recalc P&amp;L</string>
+    <string name="convert">Convert</string>
+    <string name="convert_ellipsis">Convert…</string>
+    <string name="convert_title">Convert %1$s × %2$s</string>
+    <string name="convert_desc">Writes off these items and books what they became (skill extractor → skill injector, etc.) at their cost basis, so the sale of the new item shows the real profit. Set the date to no later than when the new item was sold.</string>
 </resources>

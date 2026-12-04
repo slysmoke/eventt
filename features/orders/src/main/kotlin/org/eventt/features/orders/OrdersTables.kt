@@ -761,6 +761,7 @@ internal fun InventoryTable(
     var showHistory by remember { mutableStateOf(false) }
     var showReconcile by remember { mutableStateOf(false) }
     var showAddPurchase by remember { mutableStateOf(false) }
+    var convertTarget by remember { mutableStateOf<Triple<CostBasisService.InventoryItem, Int, String>?>(null) }
     val scope = rememberCoroutineScope()
 
     fun toggleSort(col: InventorySortCol) {
@@ -950,6 +951,22 @@ internal fun InventoryTable(
                 writeOff(item, qty, reason)
                 writeOffTarget = null
             },
+            onConvert = { qty, reason ->
+                convertTarget = Triple(item, qty, reason)
+                writeOffTarget = null
+            },
+        )
+    }
+
+    convertTarget?.let { (item, qty, reason) ->
+        ManualPurchaseDialog(
+            characterId,
+            corporationId,
+            onDismiss = { convertTarget = null },
+            onChanged = onAdjusted,
+            convertFrom = item,
+            convertQty = qty,
+            convertReason = reason,
         )
     }
 
@@ -992,6 +1009,7 @@ private fun WriteOffDialog(
     defaultQuantity: Long,
     onDismiss: () -> Unit,
     onConfirm: (quantity: Int, reason: String) -> Unit,
+    onConvert: (quantity: Int, reason: String) -> Unit,
 ) {
     var qtyText by remember { mutableStateOf(defaultQuantity.coerceIn(1, item.remainingQty).toString()) }
     var reason by remember { mutableStateOf("") }
@@ -1031,7 +1049,10 @@ private fun WriteOffDialog(
             TextButton(enabled = valid, onClick = { onConfirm(qty!!, reason) }) { Text(stringResource(Res.string.write_off)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
+            Row {
+                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
+                TextButton(enabled = valid, onClick = { onConvert(qty!!, reason) }) { Text(stringResource(Res.string.convert_ellipsis)) }
+            }
         },
     )
 }

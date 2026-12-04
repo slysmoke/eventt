@@ -208,4 +208,8 @@
     <string name="tip_standing_threshold">Buy-ордера, которые хотя бы на столько ниже лучшей цены, — это dip-ордера, ждущие просадки: они не считаются перебитыми, не попадают в цикл Ctrl+Z по перебитым и в уведомления и не попадают в «Требуют внимания» на дашборде.</string>
     <string name="notify_on">Уведомления</string>
     <string name="recalc_short">Пересчитать P&amp;L</string>
+    <string name="convert">Преобразовать</string>
+    <string name="convert_ellipsis">Преобразовать…</string>
+    <string name="convert_title">Преобразовать %1$s × %2$s</string>
+    <string name="convert_desc">Списывает эти предметы и записывает то, во что они превратились (skill extractor → skill injector и т.п.), по их себестоимости, чтобы продажа нового предмета показала реальную прибыль. Дата — не позже продажи нового предмета.</string>
 </resources>

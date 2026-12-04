@@ -15,15 +15,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.eventt.core.database.InventoryAdjustmentDao
 import org.eventt.core.database.MANUAL_LOCATION_NAME
 import org.eventt.core.database.StaticDataDao
 import org.eventt.core.database.WalletDao
 import org.eventt.core.database.syntheticTransactionId
 import org.eventt.core.model.StaticTypeModel
+import org.eventt.core.model.utcToLocalDateTime
 import org.eventt.orders.generated.resources.*
 import org.eventt.ui.common.formatIsk
 import org.jetbrains.compose.resources.stringResource
+import java.time.Instant
 import java.time.LocalDate
+import java.util.Locale
 import java.util.UUID
 
 /** "1 234 567,89" / "1,234,567.89" / "1234567" → ISK; null when it isn't a positive number. */
@@ -67,19 +71,28 @@ internal fun bookManualPurchase(
     )
 }
 
+/**
+ * [convertFrom] set = "Convert" mode (skill extractor → skill injector and the like): confirming also
+ * writes off [convertQty] of that item, and the new item's price starts at the written-off cost, so
+ * FIFO carries the cost basis across the type change.
+ */
 @Composable
 internal fun ManualPurchaseDialog(
     characterId: Int?,
     corporationId: Int?,
     onDismiss: () -> Unit,
     onChanged: () -> Unit,
+    convertFrom: CostBasisService.InventoryItem? = null,
+    convertQty: Int = 0,
+    convertReason: String = "",
 ) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<StaticTypeModel?>(null) }
     var results by remember { mutableStateOf<List<StaticTypeModel>>(emptyList()) }
-    var qtyText by remember { mutableStateOf("1") }
-    var priceText by remember { mutableStateOf("") }
+    var qtyText by remember { mutableStateOf(if (convertFrom != null) convertQty.toString() else "1") }
+    // ponytail: avg cost, not the exact FIFO lots the write-off consumes; differs only when lots were bought at different prices.
+    var priceText by remember { mutableStateOf(convertFrom?.let { String.format(Locale.ROOT, "%.2f", it.avgCostBasis) } ?: "") }
     var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
     var existing by remember { mutableStateOf<List<WalletDao.ManualPurchase>>(emptyList()) }
 
@@ -111,11 +124,19 @@ internal fun ManualPurchaseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.add_purchase_title)) },
+        title = {
+            Text(
+                if (convertFrom != null) {
+                    stringResource(Res.string.convert_title, convertFrom.typeName, convertQty)
+                } else {
+                    stringResource(Res.string.add_purchase_title)
+                },
+            )
+        },
         text = {
             Column(Modifier.widthIn(min = 420.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
                 Text(
-                    stringResource(Res.string.add_purchase_desc),
+                    stringResource(if (convertFrom != null) Res.string.convert_desc else Res.string.add_purchase_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -219,6 +240,19 @@ internal fun ManualPurchaseDialog(
                 enabled = valid,
                 onClick = {
                     scope.launch(Dispatchers.IO) {
+                        if (convertFrom != null) {
+                            // Dated now, not at the chosen date: the source lot exists now, while it may
+                            // not have existed yet at midnight of the conversion day.
+                            InventoryAdjustmentDao.insert(
+                                typeId = convertFrom.typeId,
+                                typeName = convertFrom.typeName,
+                                quantity = convertQty,
+                                date = Instant.now().toString().utcToLocalDateTime(),
+                                reason = convertReason.ifBlank { "→ ${type!!.name}" },
+                                characterId = characterId,
+                                corporationId = corporationId,
+                            )
+                        }
                         bookManualPurchase(type!!, qty!!, price!!, date!!, characterId, corporationId)
                         withContext(Dispatchers.Main) {
                             onChanged()
@@ -226,7 +260,7 @@ internal fun ManualPurchaseDialog(
                         }
                     }
                 },
-            ) { Text(stringResource(Res.string.add_purchase)) }
+            ) { Text(stringResource(if (convertFrom != null) Res.string.convert else Res.string.add_purchase)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
