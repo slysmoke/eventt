@@ -52,7 +52,7 @@ jobs:
             --notes "Rolling build of the latest main commit, for the Nix flake's nightly branch."
           gh release upload nightly eventt-linux.zip --clobber
 
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
 
       - name: Push the nightly branch
         run: |

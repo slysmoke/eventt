@@ -267,7 +267,7 @@ jobs:
       # Nix package build stays fully hermetic (no local gradlew, no --impure). Both
       # values only change on a real release tag, so this bumps them here instead of
       # requiring a manual edit before every release.
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
 
       # main requires the "test" status check (see build.yml), which blocks a bare `git push`
       # of an unchecked commit even from Actions — so this opens a PR and lets it auto-merge
