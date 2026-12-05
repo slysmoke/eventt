@@ -36,6 +36,15 @@ class LeaderboardDataTest {
     }
 
     @Test
+    fun `the same character from two keys shows only its newest entry`() {
+        val old = entry("old", 9.0, ageSec = 6 * 86400L).copy(traderCharId = 42)
+        val new = entry("new", 5.0).copy(traderCharId = 42)
+
+        rank(listOf(old, new, entry("x", 1.0)), LbWindow.MONTH, emptyMap(), emptySet(), now).map { it.entry.pubkey } shouldBe
+            listOf("new", "x")
+    }
+
+    @Test
     fun `entries last published before the window began are left out of it`() {
         val entries = listOf(entry("a", 5.0), entry("gone", 9.0, ageSec = 15 * 86400L))
 

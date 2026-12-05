@@ -47,6 +47,10 @@ internal fun rank(
 ): List<Ranked> {
     val board =
         entries
+            // One trader, one row: the same character published from another install (its own
+            // Nostr key) shows only its newest entry, same rule as giveaway eligibility.
+            .sortedByDescending { it.updatedAt }
+            .distinctBy { it.traderCharId ?: it.pubkey }
             .filter { nowSec - it.updatedAt <= window.days * 86400L }
             .sortedByDescending { window.pnl(it.stats) }
     // Places gained are counted among traders on both boards only: someone dropping off or
