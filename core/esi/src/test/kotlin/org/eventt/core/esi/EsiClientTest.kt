@@ -162,7 +162,7 @@ class EsiClientTest {
     }
 
     @Test
-    fun `a 504 from the game server pauses ESI calls and serves cache instead of failing`() {
+    fun `repeated 504s from the game server pause ESI calls and serve cache instead of failing`() {
         val endpoint = "/test-offline-stale/"
         EsiCacheManager.save(
             endpoint,
@@ -171,33 +171,38 @@ class EsiClientTest {
             expiresAtMs =
                 System.currentTimeMillis() - 1_000,
         )
-        server.enqueue(MockResponse().setResponseCode(504).setBody("""{"error":"Timeout contacting tranquility"}"""))
+        val timeout = MockResponse().setResponseCode(504).setBody("""{"error":"Timeout contacting tranquility"}""")
+        repeat(EsiStatusService.TRIP_AFTER) { server.enqueue(timeout) }
 
         val (first, _) = EsiClient.getRaw(endpoint)
+        EsiStatusService.serverOffline.value shouldBe false // a lone 504 is routine, not an outage
+        repeat(EsiStatusService.TRIP_AFTER - 1) { EsiClient.getRaw(endpoint) }
         val (second, _) = EsiClient.getRaw(endpoint)
 
         first shouldBe """{"stale":true}"""
         second shouldBe first
-        // The second call never left the app, and the 504 isn't left behind as a failed request.
-        server.requestCount shouldBe 1
+        // The last call never left the app, and the 504s aren't left behind as failed requests.
+        server.requestCount shouldBe EsiStatusService.TRIP_AFTER
         EsiStatusService.serverOffline.value shouldBe true
         RequestQueueManager.requests.value.none { it.status == org.eventt.core.model.RequestStatus.FAILED } shouldBe true
     }
 
     @Test
     fun `while the server is offline an uncached call fails fast with EsiOfflineException`() {
-        server.enqueue(MockResponse().setResponseCode(504))
-        org.junit.jupiter.api.Assertions
-            .assertThrows(EsiOfflineException::class.java) { EsiClient.getRaw("/test-offline-a/") }
+        repeat(EsiStatusService.TRIP_AFTER) {
+            server.enqueue(MockResponse().setResponseCode(504))
+            org.junit.jupiter.api.Assertions
+                .assertThrows(EsiOfflineException::class.java) { EsiClient.getRaw("/test-offline-a/") }
+        }
 
         org.junit.jupiter.api.Assertions
             .assertThrows(EsiOfflineException::class.java) { EsiClient.getRaw("/test-offline-b/") }
-        server.requestCount shouldBe 1
+        server.requestCount shouldBe EsiStatusService.TRIP_AFTER
     }
 
     @Test
     fun `a successful answer clears the offline state`() {
-        EsiStatusService.reportServerUnavailable()
+        repeat(EsiStatusService.TRIP_AFTER) { EsiStatusService.reportServerUnavailable() }
         EsiStatusService.resetOfflinePauseForTest()
         server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
 

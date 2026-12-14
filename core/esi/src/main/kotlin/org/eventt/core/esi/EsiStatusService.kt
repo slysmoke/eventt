@@ -55,6 +55,7 @@ object EsiStatusService {
     /** Test-only: forces the next [isHealthy] call to re-fetch, and clears any cached routes. */
     internal fun resetForTest() {
         offlineUntil = 0L
+        consecutiveUnavailable = 0
         _serverOffline.value = false
         lastFetchAt = 0L
         routes = emptyList()
@@ -114,10 +115,14 @@ object EsiStatusService {
 
     // ── Whole-server outage (Tranquility down: daily downtime, incidents) ─────────────────────
     // /meta/status can't be trusted for this -- during downtime it may itself be unreachable (and
-    // isHealthy fails open) -- so the signal is ESI's own 502/503/504 answers. The first one trips
-    // the breaker; while it's open no request leaves the app, and once the pause lapses exactly one
+    // isHealthy fails open) -- so the signal is ESI's own 502/503/504 answers. A lone 504 is routine
+    // (one slow route timing out while parallel calls succeed), so only [TRIP_AFTER] in a row with no
+    // success in between trip the breaker; while it's open no request leaves the app, and once the pause lapses exactly one
     // caller is let through as a probe instead of the whole backlog stampeding a dead server.
     private const val OFFLINE_PAUSE_MS = 60_000L
+    internal const val TRIP_AFTER = 10
+
+    private var consecutiveUnavailable = 0
 
     @Volatile private var offlineUntil = 0L
     private val _serverOffline = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -142,6 +147,7 @@ object EsiStatusService {
 
     @Synchronized
     fun reportServerUnavailable() {
+        if (!_serverOffline.value && ++consecutiveUnavailable < TRIP_AFTER) return
         offlineUntil = System.currentTimeMillis() + OFFLINE_PAUSE_MS
         if (!_serverOffline.value) {
             _serverOffline.value = true
@@ -151,6 +157,7 @@ object EsiStatusService {
 
     @Synchronized
     fun reportServerOk() {
+        consecutiveUnavailable = 0
         if (!_serverOffline.value) return
         _serverOffline.value = false
         offlineUntil = 0L
