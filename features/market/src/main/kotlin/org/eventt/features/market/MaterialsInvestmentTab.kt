@@ -116,6 +116,7 @@ internal fun MaterialsInvestmentTab(
     var analyzeJob by remember { mutableStateOf<Job?>(null) }
     var statusMsg by remember { mutableStateOf("") }
     var candidates by remember { mutableStateOf<List<MaterialCandidate>>(emptyList()) }
+    var scanRegionId by remember { mutableStateOf<Int?>(null) }
     // Items left out of the budget split and the table; typeId -> name (for the restore menu).
     var ignored by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     // Selected character's sales tax / broker fee (defaults without one), read at Analyze time.
@@ -522,7 +523,7 @@ internal fun MaterialsInvestmentTab(
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
-                                        val n = withContext(Dispatchers.IO) { createAlerts(targets, regionId, charId) }
+                                        val n = withContext(Dispatchers.IO) { createAlerts(targets, scanRegionId ?: regionId, charId) }
                                         statusMsg = getString(Res.string.alerts_set_items, n, targets.size)
                                     }
                                 },
@@ -621,6 +622,9 @@ internal fun MaterialsInvestmentTab(
                                 scope.launch {
                                     isAnalyzing = true
                                     candidates = emptyList()
+                                    // The region this scan runs on: the picker can change meanwhile, and the results'
+                                    // alerts and chart must keep using the region their prices came from.
+                                    val regionSnap = regionId
                                     try {
                                         val groupId = selectedSubGroup?.marketGroupId ?: selectedTopGroup?.marketGroupId
                                         if (groupId == null) {
@@ -642,7 +646,7 @@ internal fun MaterialsInvestmentTab(
                                         statusMsg = stringBlocking(Res.string.mi_fetching_region_orders)
                                         val stationSnap = stationId
                                         val ordersByType =
-                                            withContext(Dispatchers.IO) { EsiClient.getMarketRegionOrders(regionId) }
+                                            withContext(Dispatchers.IO) { EsiClient.getMarketRegionOrders(regionSnap) }
                                                 .filter { o ->
                                                     stationSnap == null || (o["location_id"] as? Number)?.toLong() == stationSnap
                                                 }.groupBy { (it["type_id"] as? Number)?.toInt() ?: 0 }
@@ -696,7 +700,7 @@ internal fun MaterialsInvestmentTab(
                                                             runCatching {
                                                                 // PLEX only ever trades in its own dedicated region, never in
                                                                 // whichever region is selected here -- the bulk fetch above
-                                                                // (scoped to `regionId`) always comes back empty for it, so it
+                                                                // (scoped to `regionSnap`) always comes back empty for it, so it
                                                                 // needs its own per-type call against PLEX_MARKET_REGION_ID
                                                                 // instead, same as Station Trading/Inter-Region already do.
                                                                 val effRegion =
@@ -705,10 +709,10 @@ internal fun MaterialsInvestmentTab(
                                                                     ) {
                                                                         PLEX_MARKET_REGION_ID
                                                                     } else {
-                                                                        regionId
+                                                                        regionSnap
                                                                     }
                                                                 val orders =
-                                                                    if (effRegion == regionId) {
+                                                                    if (effRegion == regionSnap) {
                                                                         ordersByType[typeId].orEmpty()
                                                                     } else {
                                                                         EsiClient.getMarketRegionOrders(effRegion, typeId = typeId)
@@ -743,6 +747,7 @@ internal fun MaterialsInvestmentTab(
                                                     }
                                                 }.forEach { it.await() }
                                         }
+                                        scanRegionId = regionSnap
                                         candidates = found.toList()
                                         statusMsg = stringBlocking(Res.string.dip_candidates, candidates.size)
                                     } catch (e: CancellationException) {
@@ -813,7 +818,7 @@ internal fun MaterialsInvestmentTab(
                                 onIgnore = { saveIgnored(ignored + (alloc.candidate.typeId to alloc.candidate.typeName)) },
                                 onCreateAlerts = {
                                     scope.launch {
-                                        val n = withContext(Dispatchers.IO) { createAlerts(listOf(alloc), regionId, charId) }
+                                        val n = withContext(Dispatchers.IO) { createAlerts(listOf(alloc), scanRegionId ?: regionId, charId) }
                                         statusMsg = getString(Res.string.alerts_set_one, n, alloc.candidate.typeName)
                                     }
                                 },
@@ -830,8 +835,8 @@ internal fun MaterialsInvestmentTab(
         ItemDetailDialog(
             typeId = id,
             typeName = opp?.typeName ?: "",
-            primaryRegionId = regionId,
-            primaryRegionName = allRegions.find { it.regionId == regionId }?.name ?: "",
+            primaryRegionId = scanRegionId ?: regionId,
+            primaryRegionName = allRegions.find { it.regionId == (scanRegionId ?: regionId) }?.name ?: "",
             primaryStationId = null,
             charId = charId,
             onDismiss = { detailTypeId = null },
