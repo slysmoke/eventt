@@ -251,7 +251,9 @@ internal fun InterRegionTab(
         scope.launch { withContext(Dispatchers.IO) { S.set(S.IR_PRESETS, encodeRoutePresets(updated)) } }
     }
 
-    fun recomputeFromCache() {
+    // Runs inside the filter LaunchedEffect: a newer filter edit cancels it, so an older, slower
+    // recompute can't land last and show results for a value that's no longer in the field.
+    suspend fun recomputeFromCache() {
         val cache = cachedAnalysis ?: return
         val maxCargoM3D = maxCargoM3.toDoubleOrNull() ?: Double.MAX_VALUE
         val minMarginD = minMargin.toDoubleOrNull() ?: 0.0
@@ -259,9 +261,9 @@ internal fun InterRegionTab(
         val iskPerM3D = iskPerM3.toDoubleOrNull() ?: 1000.0
         val shippingCostPctD = shippingCostPct.toDoubleOrNull() ?: 0.0
         val maxZD = maxZ.toDoubleOrNull()
-        scope.launch(Dispatchers.Default) {
-            val locationSystemCache = java.util.concurrent.ConcurrentHashMap<Long, Int?>()
-            val recomputed =
+        val recomputed =
+            withContext(Dispatchers.Default) {
+                val locationSystemCache = java.util.concurrent.ConcurrentHashMap<Long, Int?>()
                 cache.typeIds
                     .mapNotNull { typeId ->
                         computeRegionOpportunityForType(
@@ -296,11 +298,11 @@ internal fun InterRegionTab(
                             sellStationFlow = cache.sellStationFlow[typeId],
                         )?.withRestock(cache.restock)
                     }.sortedByDescending { it.netProfit }
-            withContext(Dispatchers.Main) {
-                results = recomputed
-                statusMsg = stringBlocking(Res.string.recalculated, recomputed.size)
             }
-        }
+        // A new Analyze finished meanwhile: its results win.
+        if (cachedAnalysis !== cache) return
+        results = recomputed
+        statusMsg = stringBlocking(Res.string.recalculated, recomputed.size)
     }
 
     // Re-derives results from the already-fetched order books whenever a purely arithmetic filter
