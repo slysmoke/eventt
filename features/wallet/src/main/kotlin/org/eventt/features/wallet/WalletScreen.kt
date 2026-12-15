@@ -121,11 +121,13 @@ internal fun WalletBody(
     var tab by remember { mutableStateOf(WalletTab.TRANSACTIONS) }
     var period by remember { mutableStateOf(Period.D30) }
     var txQuery by remember { mutableStateOf("") }
-    // A counterparty clicked on the Dashboard: everything ever traded with them, not just this month.
+    var side by remember { mutableStateOf(Side.ALL) }
+    // A counterparty clicked on the Dashboard: everything ever traded with them, both sides, not just this month.
     LaunchedEffect(pendingSearch) {
         if (pendingSearch != null) {
             tab = WalletTab.TRANSACTIONS
             period = Period.ALL
+            side = Side.ALL
             txQuery = pendingSearch
             AppState.clearPendingWalletSearch()
         }
@@ -155,7 +157,13 @@ internal fun WalletBody(
             WalletTab.TRANSACTIONS, WalletTab.JOURNAL -> {
                 TotalsStrip(balance, remember(tx, journal, fifo, period) { walletTotals(tx, journal, fifo, period, today) })
                 if (tab == WalletTab.TRANSACTIONS) {
-                    TransactionsTab(txIn, remember(fifo, period) { realizedByType(fifo, period, today) }, txQuery) { txQuery = it }
+                    TransactionsTab(
+                        txIn,
+                        remember(fifo, period) { realizedByType(fifo, period, today) },
+                        txQuery,
+                        { txQuery = it },
+                        side,
+                    ) { side = it }
                 } else {
                     JournalTab(journalIn)
                 }
@@ -231,8 +239,9 @@ private fun TransactionsTab(
     realized: Map<Int, Double>?,
     query: String,
     onQuery: (String) -> Unit,
+    side: Side,
+    onSide: (Side) -> Unit,
 ) {
-    var side by remember { mutableStateOf(Side.ALL) }
     val sided =
         remember(tx, side) {
             when (side) {
@@ -249,9 +258,9 @@ private fun TransactionsTab(
             null,
             Modifier.weight(0.7f).fillMaxHeight(),
             header = {
-                Segment(stringResource(Res.string.side_all), side == Side.ALL) { side = Side.ALL }
-                Segment(stringResource(Res.string.buy), side == Side.BUY) { side = Side.BUY }
-                Segment(stringResource(Res.string.sell), side == Side.SELL) { side = Side.SELL }
+                Segment(stringResource(Res.string.side_all), side == Side.ALL) { onSide(Side.ALL) }
+                Segment(stringResource(Res.string.buy), side == Side.BUY) { onSide(Side.BUY) }
+                Segment(stringResource(Res.string.sell), side == Side.SELL) { onSide(Side.SELL) }
                 Spacer(Modifier.weight(1f))
                 Text(
                     stringResource(
