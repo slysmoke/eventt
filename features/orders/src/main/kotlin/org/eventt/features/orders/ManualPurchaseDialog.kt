@@ -86,7 +86,7 @@ internal fun ManualPurchaseDialog(
     onDismiss: () -> Unit,
     onChanged: () -> Unit,
     convertFrom: CostBasisService.InventoryItem? = null,
-    convertQty: Int = 0,
+    convertQty: Long = 0,
     convertReason: String = "",
 ) {
     val scope = rememberCoroutineScope()

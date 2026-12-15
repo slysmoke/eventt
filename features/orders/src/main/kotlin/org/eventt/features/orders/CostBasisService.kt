@@ -272,7 +272,7 @@ object CostBasisService {
                     var remaining = adj.quantity
                     while (remaining > 0 && queue.isNotEmpty()) {
                         val lot = queue.removeFirst()
-                        val consume = minOf(remaining, lot.qty)
+                        val consume = minOf(remaining, lot.qty.toLong()).toInt()
                         writtenOffCost += consume * lot.cost
                         openCost -= consume * lot.cost
                         if (consume < lot.qty) queue.addFirst(lot.copy(qty = lot.qty - consume))

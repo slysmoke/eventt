@@ -761,7 +761,7 @@ internal fun InventoryTable(
     var showHistory by remember { mutableStateOf(false) }
     var showReconcile by remember { mutableStateOf(false) }
     var showAddPurchase by remember { mutableStateOf(false) }
-    var convertTarget by remember { mutableStateOf<Triple<CostBasisService.InventoryItem, Int, String>?>(null) }
+    var convertTarget by remember { mutableStateOf<Triple<CostBasisService.InventoryItem, Long, String>?>(null) }
     val scope = rememberCoroutineScope()
 
     fun toggleSort(col: InventorySortCol) {
@@ -799,7 +799,7 @@ internal fun InventoryTable(
 
     fun writeOff(
         item: CostBasisService.InventoryItem,
-        quantity: Int,
+        quantity: Long,
         reason: String,
     ) {
         scope.launch(Dispatchers.IO) {
@@ -1008,12 +1008,12 @@ private fun WriteOffDialog(
     item: CostBasisService.InventoryItem,
     defaultQuantity: Long,
     onDismiss: () -> Unit,
-    onConfirm: (quantity: Int, reason: String) -> Unit,
-    onConvert: (quantity: Int, reason: String) -> Unit,
+    onConfirm: (quantity: Long, reason: String) -> Unit,
+    onConvert: (quantity: Long, reason: String) -> Unit,
 ) {
     var qtyText by remember { mutableStateOf(defaultQuantity.coerceIn(1, item.remainingQty).toString()) }
     var reason by remember { mutableStateOf("") }
-    val qty = qtyText.toIntOrNull()
+    val qty = qtyText.trim().toLongOrNull()
     val valid = qty != null && qty in 1..item.remainingQty
 
     AlertDialog(

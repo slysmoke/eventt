@@ -9,7 +9,7 @@ object InventoryAdjustmentDao {
         val id: Long,
         val typeId: Int,
         val typeName: String,
-        val quantity: Int,
+        val quantity: Long,
         val date: String,
         val reason: String,
     )
@@ -32,7 +32,7 @@ object InventoryAdjustmentDao {
     fun insert(
         typeId: Int,
         typeName: String,
-        quantity: Int,
+        quantity: Long,
         date: String,
         reason: String,
         characterId: Int?,
@@ -47,7 +47,7 @@ object InventoryAdjustmentDao {
             ).use { stmt ->
                 stmt.setInt(1, typeId)
                 stmt.setString(2, typeName)
-                stmt.setInt(3, quantity)
+                stmt.setLong(3, quantity)
                 stmt.setString(4, date)
                 stmt.setString(5, reason)
                 characterId?.let { stmt.setInt(6, it) } ?: stmt.setNull(6, java.sql.Types.INTEGER)
@@ -76,7 +76,7 @@ object InventoryAdjustmentDao {
                                 id = rs.getLong("id"),
                                 typeId = rs.getInt("type_id"),
                                 typeName = rs.getString("type_name"),
-                                quantity = rs.getInt("quantity"),
+                                quantity = rs.getLong("quantity"),
                                 date = rs.getString("date"),
                                 reason = rs.getString("reason"),
                             ),
