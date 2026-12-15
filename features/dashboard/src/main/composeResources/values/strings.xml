@@ -61,7 +61,7 @@
     <string name="no_orders">No active orders</string>
     <string name="all_orders_fine">Every order is on top and not about to expire</string>
     <string name="outbid_by">best</string>
-    <string name="expires_in">expires in</string>
+    <string name="expires_in">expires in %1$sh</string>
     <string name="buy_badge">BUY</string>
     <string name="sell_badge">SELL</string>
     <string name="tab_positions">Positions</string>

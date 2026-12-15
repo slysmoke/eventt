@@ -61,7 +61,7 @@
     <string name="no_orders">Нет активных ордеров</string>
     <string name="all_orders_fine">Все ордера на вершине и не истекают</string>
     <string name="outbid_by">лучшая</string>
-    <string name="expires_in">истекает через</string>
+    <string name="expires_in">истекает через %1$s ч</string>
     <string name="buy_badge">BUY</string>
     <string name="sell_badge">SELL</string>
     <string name="tab_positions">Позиции</string>

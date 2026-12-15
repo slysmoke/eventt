@@ -635,7 +635,6 @@ private fun OrdersPanel(
         return
     }
     val outbidWord = stringResource(Res.string.outbid_by)
-    val expiresWord = stringResource(Res.string.expires_in)
     LazyColumn {
         items(attention, key = { it.order.orderId }) { o ->
             Row(
@@ -655,7 +654,13 @@ private fun OrdersPanel(
                     if (o.outbid && o.best != null) {
                         "$outbidWord ${formatPriceAbbr(o.best)}"
                     } else {
-                        "$expiresWord ${o.expiresIn?.toHours()?.coerceAtLeast(0)}h"
+                        stringResource(
+                            Res.string.expires_in,
+                            o.expiresIn
+                                ?.toHours()
+                                ?.coerceAtLeast(0)
+                                ?.toString() ?: "?",
+                        )
                     },
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = Mono,
@@ -690,6 +695,7 @@ private fun PositionsTable(
     val cost = pos.sumOf { it.cost }
     val priced = pos.filter { it.netValue != null }
     val unrealized = priced.sumOf { it.unrealized ?: 0.0 }
+    val pricedCost = priced.sumOf { it.cost }
     val pending = if (pricesLoading) "…" else "—"
     Table(
         cols =
@@ -717,7 +723,8 @@ private fun PositionsTable(
                 Cell(""),
                 Cell(formatIsk(cost)),
                 Cell(if (priced.isEmpty()) pending else signed(unrealized), pnlColor(unrealized)),
-                Cell(if (priced.isEmpty() || cost <= 0) "" else pct(unrealized / priced.sumOf { it.cost } * 100), pnlColor(unrealized)),
+                // Guard the divisor itself: zero-cost priced lots next to unpriced costly ones gave "Infinity%".
+                Cell(if (pricedCost <= 0) "" else pct(unrealized / pricedCost * 100), pnlColor(unrealized)),
                 Cell(""),
             ),
     ) { p ->
