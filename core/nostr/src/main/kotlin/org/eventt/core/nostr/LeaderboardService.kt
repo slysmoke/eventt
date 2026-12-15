@@ -5,12 +5,10 @@ import com.vitorpamplona.quartz.nip01Core.core.TagArrayBuilder
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerSync
 import com.vitorpamplona.quartz.nip01Core.tags.dTag.DTag
 import com.vitorpamplona.quartz.nip01Core.tags.dTag.dTag
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
@@ -104,12 +102,13 @@ object LeaderboardService {
     val lastPublish: StateFlow<LeaderboardPublish?> = _lastPublish.asStateFlow()
 
     // "Publish now" from the screen, consumed by the publisher's loop (which lives where the P&L
-    // is computed); conflated — two quick clicks are one publish.
-    private val _publishRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    val publishRequests: SharedFlow<Unit> = _publishRequests.asSharedFlow()
+    // is computed); conflated — two quick clicks are one publish. A channel, not a SharedFlow: a
+    // request sent while the loop is busy publishing waits for it instead of being dropped.
+    private val _publishRequests = Channel<Unit>(Channel.CONFLATED)
+    val publishRequests: ReceiveChannel<Unit> = _publishRequests
 
     fun requestPublish() {
-        _publishRequests.tryEmit(Unit)
+        _publishRequests.trySend(Unit)
     }
 
     /**

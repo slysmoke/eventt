@@ -4,7 +4,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.eventt.core.database.CharacterDao
@@ -23,9 +22,9 @@ private const val LEADERBOARD_REPUBLISH_MILLIS = 2L * 3600 * 1000
  * "Combine all" snapshot, so the board and the Dashboard never disagree) roughly every two hours,
  * or right away on [LeaderboardService.requestPublish], signed by whichever single character
  * Settings designates as the publisher. Re-checks the setting every cycle, so changing the
- * publisher while the app runs takes effect on the next tick. Turning it off is handled
- * immediately on the Leaderboard screen (tombstone publish), not here — this loop only ever
- * adds/refreshes the entry, never removes one.
+ * publisher while the app runs takes effect on the next tick. The Leaderboard screen tombstones
+ * right away when publishing is turned off or moved; each cycle here also withdraws any other
+ * local identity still on the board, so one trader never has two entries.
  *
  * Runs [WalletSyncService.syncAll] right before computing each cycle — publishing straight from
  * whatever happened to already be cached would silently lag behind reality, since nothing else
@@ -41,7 +40,7 @@ object LeaderboardPublisher {
         s.launch {
             while (true) {
                 runCatching { publishIfEnabled() }
-                withTimeoutOrNull(LEADERBOARD_REPUBLISH_MILLIS) { LeaderboardService.publishRequests.first() }
+                withTimeoutOrNull(LEADERBOARD_REPUBLISH_MILLIS) { LeaderboardService.publishRequests.receive() }
             }
         }
     }
@@ -67,7 +66,10 @@ object LeaderboardPublisher {
         val traderChar = CharacterDao.getById(charId)?.name ?: identity.label
         // The sync above takes a while: if the publisher was switched meanwhile, this entry would
         // put the old one back on the board right after it was withdrawn.
-        if (StaticDataDao.getLeaderboardPublisherCharId() != charId) return
+        if (StaticDataDao.getLeaderboardPublisherCharId() != charId) {
+            LeaderboardService.requestPublish() // go again right away for the new publisher, not in 2h
+            return
+        }
         LeaderboardService.publishEntry(identity, leaderboardStats(snapshot, StaticDataDao.getLeaderboardShareNetWorth()), traderChar)
     }
 }
