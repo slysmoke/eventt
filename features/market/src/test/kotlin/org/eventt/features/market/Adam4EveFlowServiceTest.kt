@@ -41,6 +41,18 @@ class Adam4EveFlowServiceTest {
     }
 
     @Test
+    fun `ignores has_gone rows, which repeat the same fills`() {
+        val body =
+            """
+            location_id;region_id;type_id;is_buy_order;has_gone;scanDate;amount;high;low;avg;orderNum;iskValue
+            60003760;10000002;34;0;0;2026-09-15;100;4.0;4.0;4.0;1;400
+            60003760;10000002;34;0;1;2026-09-15;100;4.0;4.0;4.0;1;400
+            """.trimIndent()
+
+        Adam4EveFlowService.parseCsv(body)[60003760L to 34] shouldBe StationFlow(buyAmount = 0.0, sellAmount = 100.0)
+    }
+
+    @Test
     fun `skips malformed rows instead of throwing`() {
         val body =
             """

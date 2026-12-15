@@ -134,7 +134,8 @@ internal object Adam4EveFlowService {
         lines.next() // header
         while (lines.hasNext()) {
             val cols = lines.next().split(";")
-            if (cols.size < 7) continue
+            // has_gone = 1 rows repeat the has_gone = 0 row's fills (see A4eHistorySync.parseRows): summing both doubled them.
+            if (cols.size < 7 || cols[4] != "0") continue
             val locationId = cols[0].toLongOrNull() ?: continue
             val typeId = cols[2].toIntOrNull() ?: continue
             val isBuyOrder = cols[3] == "1"
