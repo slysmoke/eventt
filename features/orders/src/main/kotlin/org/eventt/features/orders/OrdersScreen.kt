@@ -31,6 +31,7 @@ import org.eventt.core.database.StaticDataDao
 import org.eventt.core.database.ViewContext
 import org.eventt.core.database.WalletDao
 import org.eventt.core.esi.EsiClient
+import org.eventt.core.model.AppLog
 import org.eventt.core.model.CorpFeature
 import org.eventt.core.model.HotkeyBindings
 import org.eventt.core.model.formatEveSigFigPrice
@@ -846,9 +847,11 @@ fun OrdersScreen(context: ViewContext?) {
             } catch (_: Exception) {
             }
             withContext(Dispatchers.Main) {
-                val text = formatEveSigFigPrice(overbidPrice)
-                val sel = StringSelection(text)
-                Toolkit.getDefaultToolkit().systemClipboard.setContents(sel, sel)
+                // Another app (often Wine) can hold the clipboard; setContents then throws, and uncaught here it kills the app.
+                runCatching {
+                    val sel = StringSelection(formatEveSigFigPrice(overbidPrice))
+                    Toolkit.getDefaultToolkit().systemClipboard.setContents(sel, sel)
+                }.onFailure { AppLog.warn("Clipboard", "copy failed: ${it.message}") }
             }
         }
     }
