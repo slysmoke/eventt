@@ -37,8 +37,6 @@ import org.eventt.features.overlay.StreamOverlayServer
 import org.eventt.settings.generated.resources.*
 import org.eventt.ui.common.*
 import org.jetbrains.compose.resources.stringResource
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -193,10 +191,7 @@ internal fun StreamOverlaySettingsCard() {
         if (isRunning) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(url, style = MaterialTheme.typography.bodySmall, fontFamily = Mono)
-                ActionButton(stringResource(Res.string.copy_url)) {
-                    val sel = StringSelection(url)
-                    Toolkit.getDefaultToolkit().systemClipboard.setContents(sel, sel)
-                }
+                ActionButton(stringResource(Res.string.copy_url)) { copyToClipboard(url) }
             }
             val (w, h) = StreamOverlayPage.obsSize(hidden)
             Text(

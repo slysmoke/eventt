@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.eventt.core.esi.EsiClient
 import org.eventt.core.model.formatEveSigFigPrice
+import org.eventt.ui.common.copyToClipboard
 import java.util.concurrent.atomic.AtomicInteger
 
 // One rung of one selected item's buy ladder, already snapped to EVE's 4-sigfig price grid --

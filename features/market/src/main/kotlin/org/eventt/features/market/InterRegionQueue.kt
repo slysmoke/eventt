@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import org.eventt.core.esi.EsiClient
 import org.eventt.core.model.eveSigFigStep
 import org.eventt.core.model.formatEveSigFigPrice
+import org.eventt.ui.common.copyToClipboard
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.round
 

@@ -35,8 +35,6 @@ import org.eventt.ui.common.*
 import org.eventt.ui.theme.positiveColor
 import org.eventt.ui.theme.warningColor
 import org.jetbrains.compose.resources.stringResource
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
 import java.util.Locale
 
 // Comma-grouped, fixed 2-decimal ISK amount — unlike the K/M/B abbreviations used for rough
@@ -344,10 +342,7 @@ fun PricingScreen(context: ViewContext?) {
                 Modifier.fillMaxWidth().height(150.dp),
                 header = {
                     Spacer(Modifier.weight(1f))
-                    Segment(stringResource(Res.string.copy_to_clipboard), true) {
-                        val sel = StringSelection(clipboardText)
-                        Toolkit.getDefaultToolkit().systemClipboard.setContents(sel, sel)
-                    }
+                    Segment(stringResource(Res.string.copy_to_clipboard), true) { copyToClipboard(clipboardText) }
                 },
             ) {
                 OutlinedTextField(

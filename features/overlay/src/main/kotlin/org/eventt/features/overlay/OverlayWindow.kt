@@ -45,6 +45,7 @@ import org.eventt.ui.common.Panel
 import org.eventt.ui.common.Segment
 import org.eventt.ui.common.TerminalField
 import org.eventt.ui.common.Tip
+import org.eventt.ui.common.copyToClipboard
 import org.eventt.ui.common.formatIsk
 import org.eventt.ui.common.formatPriceAbbr
 import org.eventt.ui.common.formatVolume
@@ -58,8 +59,6 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import java.awt.KeyboardFocusManager
 import java.awt.MouseInfo
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
 import java.util.Locale
 import java.util.prefs.Preferences
 
@@ -213,7 +212,7 @@ private fun fetchTypeBook(typeId: Int): Pair<List<Pair<Double, Long>>, List<Pair
 // order dialog. Returns the written string so the poll loop can skip its own write.
 private fun copyBeatPrice(price: Double): String {
     val text = formatEveSigFigPrice(price)
-    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+    copyToClipboard(text)
     return text
 }
 
@@ -233,7 +232,7 @@ private fun autoCopyBeatPrice(
 // paste into an order dialog, just the raw sum, so no EVE sigfig rounding.
 private fun copyManifestTotal(total: Double): String {
     val text = "%.2f".format(total)
-    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+    copyToClipboard(text)
     return text
 }
 

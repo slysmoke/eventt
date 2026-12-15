@@ -43,6 +43,7 @@ import org.eventt.core.staticdata.JumpGraphService
 import org.eventt.market.generated.resources.*
 import org.eventt.ui.common.AXIS_COLOR
 import org.eventt.ui.common.Panel
+import org.eventt.ui.common.copyToClipboard
 import org.eventt.ui.common.ensureVisible
 import org.eventt.ui.theme.negativeColor
 import org.jetbrains.compose.resources.stringResource
