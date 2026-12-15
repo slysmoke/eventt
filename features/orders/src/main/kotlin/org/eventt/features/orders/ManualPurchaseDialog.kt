@@ -133,7 +133,7 @@ internal fun ManualPurchaseDialog(
         title = {
             Text(
                 if (convertFrom != null) {
-                    stringResource(Res.string.convert_title, convertFrom.typeName, convertQty)
+                    stringResource(Res.string.convert_title, convertFrom.typeName, formatNumber(convertQty))
                 } else {
                     stringResource(Res.string.add_purchase_title)
                 },

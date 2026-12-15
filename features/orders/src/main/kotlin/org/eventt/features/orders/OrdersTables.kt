@@ -1030,7 +1030,7 @@ private fun WriteOffDialog(
                 OutlinedTextField(
                     value = qtyText,
                     onValueChange = { qtyText = it },
-                    label = { Text(stringResource(Res.string.quantity_max, item.remainingQty)) },
+                    label = { Text(stringResource(Res.string.quantity_max, formatNumber(item.remainingQty))) },
                     isError = !valid,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -1195,7 +1195,12 @@ private fun ReconcileDialog(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(d.typeName, style = MaterialTheme.typography.bodyMedium)
                                         Text(
-                                            stringResource(Res.string.fifo_line, d.fifoQty, d.actualQty, d.shortfall),
+                                            stringResource(
+                                                Res.string.fifo_line,
+                                                formatNumber(d.fifoQty),
+                                                formatNumber(d.actualQty),
+                                                formatNumber(d.shortfall),
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )

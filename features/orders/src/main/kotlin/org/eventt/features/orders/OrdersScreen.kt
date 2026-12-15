@@ -1013,7 +1013,7 @@ fun OrdersScreen(context: ViewContext?) {
                 )
                 if (beatenCount > 0) {
                     Text(
-                        stringResource(Res.string.n_beaten, beatenCount),
+                        stringResource(Res.string.n_beaten, formatNumber(beatenCount)),
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = Mono,
                         color = UNDERCUT_COLOR,
