@@ -1,5 +1,6 @@
 package org.eventt.features.market
 
+import kotlin.math.ceil
 import org.eventt.core.database.ActiveOrderDao
 import org.eventt.core.database.StaticDataDao
 import org.eventt.core.database.WalletDao
@@ -668,9 +669,12 @@ private fun buildLadder(
         } else {
             candidate.currentPrice
         }
-    val weightSum = levels * (levels + 1) / 2.0
+    // Rung L sits stepPct*(L-1) % under the anchor: past 100 % it would be priced at or below zero
+    // and still take a share of the ISK (25 levels x 5 % pasted 0.01 ISK into EVE). Deeper rungs are dropped.
+    val usable = if (stepPct > 0) minOf(levels, ceil(100.0 / stepPct).toInt()) else levels
+    val weightSum = usable * (usable + 1) / 2.0
     val rungs =
-        (1..levels).map { level ->
+        (1..usable).map { level ->
             anchor * (1.0 - stepPct / 100.0 * (level - 1)) to isk * level / weightSum
         }
     // Rungs the market has already fallen through (priced at or above the live top bid) would

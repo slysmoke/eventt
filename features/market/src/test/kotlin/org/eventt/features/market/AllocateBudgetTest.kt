@@ -87,6 +87,17 @@ class AllocateBudgetTest {
     }
 
     @Test
+    fun `rungs that would be priced at or below zero are dropped and take no ISK`() {
+        val c = candidate(typeId = 1, currentPrice = 8.0, vsAvgPct = -20.0, dailyVolume = 1000, position = null)
+
+        val r = allocateBudget(listOf(c), totalBudget = 1_000_000.0, maxItems = 1, 100.0, 30.0, ladderLevels = 25, ladderStepPct = 5.0).single()
+
+        // 5 % steps reach 0 at rung 21: rungs 1..20 remain, every one priced above zero and buying something.
+        r.ladder.all { it.triggerPrice > 0 && it.qty > 0 } shouldBe true
+        r.ladder.sumOf { it.iskAmount } shouldBe (r.toBuyIsk plusOrMinus 0.01)
+    }
+
+    @Test
     fun `ladder anchors to the live price when not holding a position`() {
         val c = candidate(typeId = 1, currentPrice = 8.0, vsAvgPct = -20.0, dailyVolume = 1000, position = null)
 
