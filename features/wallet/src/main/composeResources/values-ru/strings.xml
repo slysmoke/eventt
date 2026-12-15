@@ -55,18 +55,18 @@
     <string name="avg_margin_realized">Средняя маржа (реализ.)</string>
     <string name="profitable_days">Прибыльные дни</string>
     <string name="daily_realized_pnl_30d">Реализованная прибыль по дням — 30 дн.</string>
-    <string name="daily_cash_flow">Изменение баланса по дням</string>
+    <string name="daily_cash_flow">Торговый поток по дням</string>
     <string name="daily_breakdown">Разбивка по дням</string>
     <string name="net">Итого</string>
     <string name="tip_cash_flow">Торговый поток ISK: продажи минус покупки, налоги и комиссии. Покупка учитывается при исполнении — ISK в escrow buy-ордеров всё ещё ваши. Закупка товара здесь выглядит как минус, даже если потом вы продадите его с прибылью.</string>
-    <string name="tip_balance_change">Сумма всех записей журнала: на сколько реально изменился баланс кошелька, включая ISK, ушедшие в escrow buy-ордеров или вернувшиеся оттуда, контракты и переводы.</string>
+    <string name="tip_trading_cash_w">Только сделки: продажи минус исполненные покупки, налог с продаж и брокерские комиссии. ISK в escrow buy-ордеров, контракты и переводы не учитываются — они меняют баланс, а не результат торговли.</string>
     <string name="tip_realized_pnl">Прибыль с того, что вы реально продали: цена продажи минус стоимость именно этих единиц (FIFO — первыми продаются первые купленные), после комиссий. Непроданный товар не учитывается.</string>
     <string name="period_all">Всё</string>
     <string name="kpi_realized">Реализ. P&amp;L</string>
     <string name="kpi_sales">Продажи</string>
     <string name="kpi_purchases">Покупки</string>
     <string name="kpi_fees">Налоги и комиссии</string>
-    <string name="tip_fees">Налог с продаж, брокерские комиссии и прочие налоги из журнала за период; ниже — доля от продаж.</string>
+    <string name="tip_fees">Налог с продаж и брокерские комиссии из журнала за период; ниже — доля от продаж.</string>
     <string name="n_trades">%1$s сделок</string>
     <string name="pct_of_sales">%1$s от продаж</string>
     <string name="kpi_items">Предметов</string>
@@ -85,5 +85,7 @@
     <string name="w_today">сегодня</string>
     <string name="w_all">всё время</string>
     <string name="kpi_realized_w">Реализ. · %1$s</string>
-    <string name="kpi_cash_w">Изм. баланса · %1$s</string>
+    <string name="kpi_cash_w">Торг. поток · %1$s</string>
+    <string name="tab_pnl">P&amp;L</string>
+    <string name="n_days_short">%1$sд</string>
 </resources>

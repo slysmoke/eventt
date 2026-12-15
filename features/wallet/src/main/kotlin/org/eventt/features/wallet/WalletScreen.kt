@@ -141,7 +141,7 @@ internal fun WalletBody(
                 listOf(
                     TabItem(stringResource(Res.string.transactions), txIn.size),
                     TabItem(stringResource(Res.string.journal), journalIn.size),
-                    TabItem("P&L"),
+                    TabItem(stringResource(Res.string.tab_pnl)),
                 ),
                 tab.ordinal,
                 { tab = WalletTab.entries[it] },
@@ -149,7 +149,9 @@ internal fun WalletBody(
             )
             if (tab != WalletTab.PNL) {
                 Period.entries.forEach { p ->
-                    Segment(if (p == Period.ALL) stringResource(Res.string.period_all) else "${p.days}d", period == p) { period = p }
+                    val label =
+                        p.days?.let { stringResource(Res.string.n_days_short, it.toString()) } ?: stringResource(Res.string.period_all)
+                    Segment(label, period == p) { period = p }
                 }
             }
         }
@@ -474,13 +476,15 @@ private fun PnlTab(
     val margin = if (fifo != null && realizedCost > 0) fifo.totalRealizedPnl / realizedCost * 100 else null
     val wToday = stringResource(Res.string.w_today)
     val wAll = stringResource(Res.string.w_all)
+    val w7d = stringResource(Res.string.n_days_short, "7")
+    val w30d = stringResource(Res.string.n_days_short, "30")
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (fifoWindow != null) {
             Strip {
                 PnlKpi(Res.string.kpi_realized_w, wToday, fifoWindow.todayPnl, Res.string.tip_realized_pnl)
-                PnlKpi(Res.string.kpi_realized_w, "7d", fifoWindow.pnl7d, Res.string.tip_realized_pnl)
-                PnlKpi(Res.string.kpi_realized_w, "30d", fifoWindow.pnl30d, Res.string.tip_realized_pnl)
+                PnlKpi(Res.string.kpi_realized_w, w7d, fifoWindow.pnl7d, Res.string.tip_realized_pnl)
+                PnlKpi(Res.string.kpi_realized_w, w30d, fifoWindow.pnl30d, Res.string.tip_realized_pnl)
                 PnlKpi(Res.string.kpi_realized_w, wAll, fifoWindow.pnlAll, Res.string.tip_realized_pnl)
                 Kpi(
                     stringResource(Res.string.avg_margin_realized),
@@ -494,10 +498,10 @@ private fun PnlTab(
             }
         }
         Strip {
-            PnlKpi(Res.string.kpi_cash_w, wToday, window.todayNet, Res.string.tip_balance_change)
-            PnlKpi(Res.string.kpi_cash_w, "7d", window.net7d, Res.string.tip_balance_change)
-            PnlKpi(Res.string.kpi_cash_w, "30d", window.net30d, Res.string.tip_balance_change)
-            PnlKpi(Res.string.kpi_cash_w, wAll, window.netAll, Res.string.tip_balance_change)
+            PnlKpi(Res.string.kpi_cash_w, wToday, window.todayNet, Res.string.tip_trading_cash_w)
+            PnlKpi(Res.string.kpi_cash_w, w7d, window.net7d, Res.string.tip_trading_cash_w)
+            PnlKpi(Res.string.kpi_cash_w, w30d, window.net30d, Res.string.tip_trading_cash_w)
+            PnlKpi(Res.string.kpi_cash_w, wAll, window.netAll, Res.string.tip_trading_cash_w)
             Kpi(stringResource(Res.string.income), formatIsk(window.incomeAll), null, null, BUY_DOT)
             Kpi(stringResource(Res.string.expenses), formatIsk(window.expensesAll), null, null, SELL_DOT, last = true)
         }
