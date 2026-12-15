@@ -29,7 +29,10 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: gradle
+
+      # setup-gradle caches the plugin and dependency downloads (and the wrapper) better than
+      # setup-java's `cache: gradle`, so a hiccup at the Plugin Portal rarely fails the build.
+      - uses: gradle/actions/setup-gradle@v6
 
       # Take the version from gradle.properties, not the latest release: the "Bump version"
       # push triggers this run before the tag's release job has published, so the latest

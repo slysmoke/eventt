@@ -69,8 +69,10 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
           architecture: ${{ matrix.javaArch }}
-          cache: gradle
 
+      # setup-gradle caches the plugin and dependency downloads (and the wrapper) better than
+      # setup-java's `cache: gradle`, so a hiccup at the Plugin Portal rarely fails the build.
+      - uses: gradle/actions/setup-gradle@v6
 
       # Skipped on workflow_dispatch (manual test runs) — jpackage needs a numeric version,
       # and a branch name like "main" isn't one, so those runs keep gradle.properties' default.
