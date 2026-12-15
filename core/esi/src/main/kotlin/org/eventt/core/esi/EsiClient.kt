@@ -379,21 +379,11 @@ object EsiClient {
 
     private fun parseExpiry(response: okhttp3.Response): Long {
         val expiresHeader = response.header("Expires")
-        val cacheControl = response.header("Cache-Control")
-        return when {
-            expiresHeader != null -> {
-                EsiCacheManager.parseExpiresHeader(expiresHeader)
-            }
-
-            cacheControl != null -> {
-                EsiCacheManager.parseCacheControl(cacheControl)
-                    ?: (System.currentTimeMillis() + 5 * 60 * 1000L)
-            }
-
-            else -> {
-                System.currentTimeMillis() + 5 * 60 * 1000L
-            }
-        }
+        val now = System.currentTimeMillis()
+        return expiresHeader?.let { EsiCacheManager.parseExpiresHeader(it, response.header("Date")) }
+            ?: response.header("Cache-Control")?.let(EsiCacheManager::parseCacheControl)
+            // An Expires that doesn't parse ("0", "-1") means already expired, not the 5-minute default.
+            ?: if (expiresHeader != null) now else now + 5 * 60 * 1000L
     }
 
     // ─── ESI Endpoint Helpers ─────────────────────────────────────────────

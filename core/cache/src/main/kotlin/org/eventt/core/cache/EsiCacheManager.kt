@@ -3,7 +3,9 @@ package org.eventt.core.cache
 import org.eventt.core.database.EsiCacheDao
 import org.eventt.core.model.EsiCacheEntry
 import org.eventt.core.model.RequestSource
-import java.security.MessageDigest
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 enum class CacheState {
@@ -39,23 +41,38 @@ object EsiCacheManager {
     // L1 in-memory cache — survives within a single app session. Keys are "$endpoint|$hash".
     private val mem = ConcurrentHashMap<String, MemEntry>()
 
+    // Every path that writes `mem` (and its SQLite row) holds this, so a save, a 304 refresh, an
+    // invalidation and a get() filling L1 from L2 can't interleave and leave an old or deleted body
+    // in memory. SQLite is single-threaded anyway; a memory hit in get() stays lock-free.
+    private val lock = Any()
+
+    // Long-stale entries are pruned from memory while the app runs, at most once a minute -- SQLite
+    // (L2) still holds them for the stale/offline fallback, they just stop costing heap.
+    private const val MEM_STALE_KEEP_MS = 60 * 60 * 1000L
+    private const val MEM_PRUNE_EVERY_MS = 60 * 1000L
+
+    @Volatile
+    private var lastMemPrune = 0L
+
+    private val httpDateFallback = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.ENGLISH)
+
     fun get(
         endpoint: String,
         params: Map<String, String>? = null,
     ): CacheResult {
-        val hash = computeHash(params)
-        val key = "$endpoint|$hash"
+        val key = "$endpoint|${EsiCacheDao.computeHash(params)}"
 
         // L1: memory
-        mem[key]?.let { e ->
-            val state = if (System.currentTimeMillis() < e.expiresAt) CacheState.FRESH else CacheState.STALE
-            return CacheResult(state = state, data = e.data, source = RequestSource.CACHE, etag = e.etag, lastModified = e.lastModified)
-        }
+        mem[key]?.let { return it.toResult() }
 
-        // L2: SQLite
-        val entry = EsiCacheDao.get(endpoint, params) ?: return CacheResult(CacheState.MISS)
+        // L2: SQLite -- under the lock, so an invalidation or a newer save can't land between the
+        // read and the memory fill and be undone by it.
+        val entry =
+            synchronized(lock) {
+                mem[key]?.let { return it.toResult() }
+                EsiCacheDao.get(endpoint, params)?.also { mem[key] = MemEntry(it.data, it.expiresAt, it.etag, it.lastModified) }
+            } ?: return CacheResult(CacheState.MISS)
         val state = if (System.currentTimeMillis() < entry.expiresAt) CacheState.FRESH else CacheState.STALE
-        mem[key] = MemEntry(entry.data, entry.expiresAt, entry.etag, entry.lastModified)
         return CacheResult(
             state = state,
             data = entry.data,
@@ -74,20 +91,34 @@ object EsiCacheManager {
         lastModified: String? = null,
     ) {
         val effectiveExpiry = if (expiresAtMs > 0) expiresAtMs else System.currentTimeMillis() + DEFAULT_TTL_MS
-        val hash = computeHash(params)
+        val hash = EsiCacheDao.computeHash(params)
 
-        EsiCacheDao.save(
-            EsiCacheEntry(
-                endpoint = endpoint,
-                paramsHash = hash,
-                data = data,
-                expiresAt = effectiveExpiry,
-                etag = etag,
-                lastModified = lastModified,
-            ),
-        )
+        synchronized(lock) {
+            EsiCacheDao.save(
+                EsiCacheEntry(
+                    endpoint = endpoint,
+                    paramsHash = hash,
+                    data = data,
+                    expiresAt = effectiveExpiry,
+                    etag = etag,
+                    lastModified = lastModified,
+                ),
+            )
+            mem["$endpoint|$hash"] = MemEntry(data, effectiveExpiry, etag, lastModified)
+        }
+        pruneMemory()
+    }
 
-        mem["$endpoint|$hash"] = MemEntry(data, effectiveExpiry, etag, lastModified)
+    private fun pruneMemory() {
+        val now = System.currentTimeMillis()
+        if (now - lastMemPrune < MEM_PRUNE_EVERY_MS) return
+        lastMemPrune = now
+        mem.entries.removeIf { it.value.expiresAt < now - MEM_STALE_KEEP_MS }
+    }
+
+    private fun MemEntry.toResult(): CacheResult {
+        val state = if (System.currentTimeMillis() < expiresAt) CacheState.FRESH else CacheState.STALE
+        return CacheResult(state = state, data = data, source = RequestSource.CACHE, etag = etag, lastModified = lastModified)
     }
 
     // Called on HTTP 304: bump expiry without re-downloading the body.
@@ -98,18 +129,16 @@ object EsiCacheManager {
         etag: String? = null,
         lastModified: String? = null,
     ) {
-        val hash = computeHash(params)
-        EsiCacheDao.refreshExpiry(endpoint, hash, newExpiresAt, etag, lastModified)
-
-        val key = "$endpoint|$hash"
-        val existing = mem[key]
-        if (existing != null) {
-            mem[key] =
+        val hash = EsiCacheDao.computeHash(params)
+        synchronized(lock) {
+            EsiCacheDao.refreshExpiry(endpoint, hash, newExpiresAt, etag, lastModified)
+            mem.computeIfPresent("$endpoint|$hash") { _, existing ->
                 existing.copy(
                     expiresAt = newExpiresAt,
                     etag = etag ?: existing.etag,
                     lastModified = lastModified ?: existing.lastModified,
                 )
+            }
         }
     }
 
@@ -117,7 +146,7 @@ object EsiCacheManager {
         endpoint: String,
         params: Map<String, String>? = null,
     ): Long? {
-        val key = "$endpoint|${computeHash(params)}"
+        val key = "$endpoint|${EsiCacheDao.computeHash(params)}"
         mem[key]?.expiresAt?.let { return it }
         return EsiCacheDao.get(endpoint, params)?.expiresAt
     }
@@ -129,32 +158,30 @@ object EsiCacheManager {
         endpoint: String,
         params: Map<String, String>? = null,
     ): Long? {
-        val key = "$endpoint|${computeHash(params)}"
+        val key = "$endpoint|${EsiCacheDao.computeHash(params)}"
         val raw = mem[key]?.lastModified ?: EsiCacheDao.get(endpoint, params)?.lastModified ?: return null
         return parseHttpDate(raw)
     }
 
-    private fun parseHttpDate(raw: String): Long? {
-        val formats =
-            listOf(
-                java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
-                java.time.format.DateTimeFormatter
-                    .ofPattern("EEE, dd MMM yyyy HH:mm:ss zzz"),
-            )
-        val temporalAccessor =
-            formats.firstNotNullOfOrNull { fmt ->
-                try {
-                    fmt.parse(raw)
-                } catch (_: Exception) {
-                    null
-                }
-            } ?: return null
-        return java.time.Instant
-            .from(temporalAccessor)
-            .toEpochMilli()
-    }
+    private fun parseHttpDate(raw: String): Long? =
+        listOf(DateTimeFormatter.RFC_1123_DATE_TIME, httpDateFallback).firstNotNullOfOrNull { fmt ->
+            runCatching { Instant.from(fmt.parse(raw)).toEpochMilli() }.getOrNull()
+        }
 
-    fun parseExpiresHeader(expiresHeader: String): Long = parseHttpDate(expiresHeader) ?: (System.currentTimeMillis() + DEFAULT_TTL_MS)
+    /**
+     * Local expiry for an `Expires` header, or null when it doesn't parse (HTTP treats that as
+     * already expired). With the response's `Date`, the lifetime (Expires - Date) is added to the
+     * local clock instead of comparing the server's absolute time with it, so a PC clock that runs
+     * fast or slow doesn't make every entry stale on arrival or fresh for too long.
+     */
+    fun parseExpiresHeader(
+        expiresHeader: String,
+        dateHeader: String? = null,
+    ): Long? {
+        val expires = parseHttpDate(expiresHeader) ?: return null
+        val date = dateHeader?.let(::parseHttpDate) ?: return expires
+        return System.currentTimeMillis() + (expires - date)
+    }
 
     fun parseCacheControl(cacheControl: String): Long? {
         val match = "max-age=(\\d+)".toRegex().find(cacheControl)
@@ -163,22 +190,17 @@ object EsiCacheManager {
         }
     }
 
-    private fun computeHash(params: Map<String, String>?): String {
-        val input = params?.entries?.sortedBy { it.key }?.joinToString { "${it.key}=${it.value}" } ?: ""
-        val md = MessageDigest.getInstance("SHA-256")
-        return md.digest(input.toByteArray()).joinToString("") { "%02x".format(it) }
-    }
-
     fun cleanupExpired() {
         EsiCacheDao.deleteExpired(System.currentTimeMillis() - CLEANUP_GRACE_MS)
-        // Prune memory entries that have been stale for > 1 hour so it doesn't grow unbounded.
-        val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
-        mem.entries.removeIf { it.value.expiresAt < cutoff }
+        lastMemPrune = 0L
+        pruneMemory()
     }
 
     fun clearAll() {
-        EsiCacheDao.clearAll()
-        mem.clear()
+        synchronized(lock) {
+            EsiCacheDao.clearAll()
+            mem.clear()
+        }
     }
 
     // Wipes every cached response (merged + per-page) for one endpoint — both the SQLite (L2)
@@ -186,7 +208,9 @@ object EsiCacheManager {
     // ESI live instead of serving a response that predates data we already know is more current
     // (e.g. right after importing a Marketlogs export).
     fun invalidateEndpoint(endpoint: String) {
-        EsiCacheDao.deleteByEndpoint(endpoint)
-        mem.keys.removeIf { it.startsWith("$endpoint|") }
+        synchronized(lock) {
+            EsiCacheDao.deleteByEndpoint(endpoint)
+            mem.keys.removeIf { it.startsWith("$endpoint|") }
+        }
     }
 }

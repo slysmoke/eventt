@@ -144,7 +144,8 @@ object EsiCacheDao {
 
     private fun inflate(bytes: ByteArray): String = InflaterInputStream(bytes.inputStream()).readBytes().toString(Charsets.UTF_8)
 
-    internal fun computeHash(params: Map<String, String>?): String {
+    /** The cache key for a param map -- the only copy: EsiCacheManager keys its memory layer with it too. */
+    fun computeHash(params: Map<String, String>?): String {
         val input = params?.entries?.sortedBy { it.key }?.joinToString { "${it.key}=${it.value}" } ?: ""
         val md = MessageDigest.getInstance("SHA-256")
         return md.digest(input.toByteArray()).joinToString("") { "%02x".format(it) }

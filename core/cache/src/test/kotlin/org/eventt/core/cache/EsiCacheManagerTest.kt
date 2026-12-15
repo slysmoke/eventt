@@ -1,6 +1,7 @@
 package org.eventt.core.cache
 
 import io.kotest.matchers.longs.shouldBeGreaterThan
+import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -29,12 +30,20 @@ class EsiCacheManagerTest {
     }
 
     @Test
-    fun `parseExpiresHeader falls back to now plus the default TTL on unparseable input`() {
+    fun `parseExpiresHeader returns null on unparseable input, which HTTP treats as already expired`() {
+        EsiCacheManager.parseExpiresHeader("0").shouldBeNull()
+    }
+
+    @Test
+    fun `parseExpiresHeader with a Date header adds the server's lifetime to the local clock`() {
         val before = System.currentTimeMillis()
 
-        val result = EsiCacheManager.parseExpiresHeader("not a date")
+        // 5 minutes of lifetime, in 2025 -- a local clock "off" by over a year must not matter.
+        val result = EsiCacheManager.parseExpiresHeader("Tue, 03 Jun 2025 11:05:30 GMT", "Tue, 03 Jun 2025 11:00:30 GMT")
 
-        result shouldBeGreaterThan before
+        result.shouldNotBeNull()
+        (result - before) shouldBeGreaterThan 299_000L
+        (result - before) shouldBeLessThan 301_000L
     }
 
     @Test
