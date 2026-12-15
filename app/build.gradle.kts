@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.gradleup.shadow") version "9.6.1"
-    kotlin("plugin.serialization") version "2.4.10"
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 val appVersion: String = rootProject.findProperty("app.version") as? String ?: "0.0.0"
