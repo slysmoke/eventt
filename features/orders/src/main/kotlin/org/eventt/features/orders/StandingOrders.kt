@@ -59,8 +59,12 @@ object StandingOrders {
         orderIds: Collection<Long>,
         on: Boolean,
     ) {
-        mark(orderIds, on)
-        StaticDataDao.setSetting(MANUAL_SETTING, manualIds.value.joinToString(","))
+        // Locked so two quick toggles on IO threads can't persist out of order: whoever writes last
+        // writes the set as it is after both changes, so a restart shows what the screen showed.
+        synchronized(this) {
+            mark(orderIds, on)
+            StaticDataDao.setSetting(MANUAL_SETTING, manualIds.value.joinToString(","))
+        }
     }
 
     fun isStanding(
