@@ -225,6 +225,11 @@ object WalletDao {
                 stmt.setString(2, MANUAL_LOCATION_NAME)
                 stmt.executeUpdate()
             }
+            // A Convert's purchase: drop its write-off too, or the source item's cost basis is lost.
+            prepareStatement("DELETE FROM inventory_adjustments WHERE linked_tx_id = ?").use { stmt ->
+                stmt.setLong(1, transactionId)
+                stmt.executeUpdate()
+            }
         }
     }
 

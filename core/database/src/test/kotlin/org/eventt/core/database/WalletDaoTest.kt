@@ -29,6 +29,7 @@ class WalletDaoTest {
             createStatement().use {
                 it.execute("DELETE FROM transactions")
                 it.execute("DELETE FROM journal")
+                it.execute("DELETE FROM inventory_adjustments")
             }
         }
     }
@@ -98,6 +99,50 @@ class WalletDaoTest {
         val row = WalletDao.getTransactions(characterId = 1).single()
         row["client_name"] shouldBe "Some Trader"
         row["location_name"] shouldBe "Jita IV - Moon 4" // untouched
+    }
+
+    private fun insertConvert(txId: Long) =
+        DatabaseManager.transaction {
+            WalletDao.insertTransaction(
+                transactionId = txId,
+                date = "2024-01-01T00:00:00",
+                typeId = 40520,
+                typeName = "Large Skill Injector",
+                quantity = 1,
+                unitPrice = 100.0,
+                total = 100.0,
+                isBuy = true,
+                clientId = 0,
+                clientName = "",
+                locationId = 0,
+                locationName = MANUAL_LOCATION_NAME,
+                isCorp = false,
+                characterId = 1,
+                corporationId = null,
+            )
+            InventoryAdjustmentDao.insert(40519, "Skill Extractor", 1, "2024-01-01T00:00:00", "convert", 1, null, linkedTxId = txId)
+        }
+
+    @Test
+    fun `deleting a Convert purchase also undoes its write-off, and the reverse`() {
+        insertConvert(-1)
+        WalletDao.deleteManualPurchase(-1)
+        InventoryAdjustmentDao.getAll(characterId = 1) shouldHaveSize 0
+
+        insertConvert(-2)
+        InventoryAdjustmentDao.delete(InventoryAdjustmentDao.getAll(characterId = 1).single().id)
+        WalletDao.getTransactions(characterId = 1) shouldHaveSize 0
+    }
+
+    @Test
+    fun `a failure inside a nested transaction rolls back the outer one's writes too`() {
+        runCatching {
+            DatabaseManager.transaction {
+                insertTx(1, "2024-01-01", isBuy = true, total = 100.0) // nested transaction() call
+                error("boom")
+            }
+        }
+        WalletDao.getTransactions(characterId = 1) shouldHaveSize 0
     }
 
     @Test

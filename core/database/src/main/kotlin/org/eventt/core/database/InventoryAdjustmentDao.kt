@@ -37,11 +37,13 @@ object InventoryAdjustmentDao {
         reason: String,
         characterId: Int?,
         corporationId: Int?,
+        linkedTxId: Long? = null,
     ) {
         DatabaseManager.transaction {
             prepareStatement(
-                "INSERT INTO inventory_adjustments (type_id, type_name, quantity, date, reason, character_id, corporation_id) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO inventory_adjustments " +
+                    "(type_id, type_name, quantity, date, reason, character_id, corporation_id, linked_tx_id) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             ).use { stmt ->
                 stmt.setInt(1, typeId)
                 stmt.setString(2, typeName)
@@ -50,6 +52,7 @@ object InventoryAdjustmentDao {
                 stmt.setString(5, reason)
                 characterId?.let { stmt.setInt(6, it) } ?: stmt.setNull(6, java.sql.Types.INTEGER)
                 corporationId?.let { stmt.setInt(7, it) } ?: stmt.setNull(7, java.sql.Types.INTEGER)
+                linkedTxId?.let { stmt.setLong(8, it) } ?: stmt.setNull(8, java.sql.Types.INTEGER)
                 stmt.executeUpdate()
             }
         }
@@ -84,9 +87,18 @@ object InventoryAdjustmentDao {
             }
         }
 
-    /** Undoes a write-off — the lot goes back to being counted as held inventory on the next FIFO recompute. */
+    /**
+     * Undoes a write-off — the lot goes back to being counted as held inventory on the next FIFO recompute.
+     * A Convert's write-off also takes its synthetic purchase with it, or the cost basis would count twice.
+     */
     fun delete(id: Long) {
         DatabaseManager.transaction {
+            prepareStatement(
+                "DELETE FROM transactions WHERE transaction_id = (SELECT linked_tx_id FROM inventory_adjustments WHERE id = ?)",
+            ).use { stmt ->
+                stmt.setLong(1, id)
+                stmt.executeUpdate()
+            }
             prepareStatement("DELETE FROM inventory_adjustments WHERE id = ?").use { stmt ->
                 stmt.setLong(1, id)
                 stmt.executeUpdate()

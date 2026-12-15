@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.eventt.core.database.DatabaseManager
 import org.eventt.core.database.InventoryAdjustmentDao
 import org.eventt.core.database.MANUAL_LOCATION_NAME
 import org.eventt.core.database.StaticDataDao
@@ -51,9 +52,10 @@ internal fun bookManualPurchase(
     date: LocalDate,
     characterId: Int?,
     corporationId: Int?,
-) {
+): Long {
+    val transactionId = syntheticTransactionId("manual", UUID.randomUUID())
     WalletDao.insertTransaction(
-        transactionId = syntheticTransactionId("manual", UUID.randomUUID()),
+        transactionId = transactionId,
         date = "${date}T00:00:00",
         typeId = type.typeId,
         typeName = type.name,
@@ -69,6 +71,7 @@ internal fun bookManualPurchase(
         characterId = characterId,
         corporationId = corporationId,
     )
+    return transactionId
 }
 
 /**
@@ -92,7 +95,10 @@ internal fun ManualPurchaseDialog(
     var results by remember { mutableStateOf<List<StaticTypeModel>>(emptyList()) }
     var qtyText by remember { mutableStateOf(if (convertFrom != null) convertQty.toString() else "1") }
     // ponytail: avg cost, not the exact FIFO lots the write-off consumes; differs only when lots were bought at different prices.
-    var priceText by remember { mutableStateOf(convertFrom?.let { String.format(Locale.ROOT, "%.2f", it.avgCostBasis) } ?: "") }
+    // Convert carries the written-off total, so the unit price follows the new quantity (100 → 1 keeps the whole cost).
+    val convertTotal = convertFrom?.let { it.avgCostBasis * convertQty }
+    var priceText by remember { mutableStateOf(convertTotal?.let { String.format(Locale.ROOT, "%.2f", it / convertQty) } ?: "") }
+    var saving by remember { mutableStateOf(false) }
     var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
     var existing by remember { mutableStateOf<List<WalletDao.ManualPurchase>>(emptyList()) }
 
@@ -169,7 +175,11 @@ internal fun ManualPurchaseDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = qtyText,
-                        onValueChange = { qtyText = it },
+                        onValueChange = {
+                            qtyText = it
+                            val q = it.trim().toIntOrNull()?.takeIf { q -> q > 0 }
+                            if (convertTotal != null && q != null) priceText = String.format(Locale.ROOT, "%.2f", convertTotal / q)
+                        },
                         label = { Text(stringResource(Res.string.quantity)) },
                         isError = qty == null,
                         singleLine = true,
@@ -237,23 +247,28 @@ internal fun ManualPurchaseDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = valid,
+                enabled = valid && !saving,
                 onClick = {
+                    saving = true // a second click while this runs would book everything twice
                     scope.launch(Dispatchers.IO) {
-                        if (convertFrom != null) {
-                            // Dated now, not at the chosen date: the source lot exists now, while it may
-                            // not have existed yet at midnight of the conversion day.
-                            InventoryAdjustmentDao.insert(
-                                typeId = convertFrom.typeId,
-                                typeName = convertFrom.typeName,
-                                quantity = convertQty,
-                                date = Instant.now().toString().utcToLocalDateTime(),
-                                reason = convertReason.ifBlank { "→ ${type!!.name}" },
-                                characterId = characterId,
-                                corporationId = corporationId,
-                            )
+                        // One transaction: a write-off without its purchase (or the reverse) loses or doubles cost basis.
+                        DatabaseManager.transaction {
+                            val txId = bookManualPurchase(type!!, qty!!, price!!, date!!, characterId, corporationId)
+                            if (convertFrom != null) {
+                                // Dated now, not at the chosen date: the source lot exists now, while it may
+                                // not have existed yet at midnight of the conversion day.
+                                InventoryAdjustmentDao.insert(
+                                    typeId = convertFrom.typeId,
+                                    typeName = convertFrom.typeName,
+                                    quantity = convertQty,
+                                    date = Instant.now().toString().utcToLocalDateTime(),
+                                    reason = convertReason.ifBlank { "→ ${type.name}" },
+                                    characterId = characterId,
+                                    corporationId = corporationId,
+                                    linkedTxId = txId,
+                                )
+                            }
                         }
-                        bookManualPurchase(type!!, qty!!, price!!, date!!, characterId, corporationId)
                         withContext(Dispatchers.Main) {
                             onChanged()
                             onDismiss()

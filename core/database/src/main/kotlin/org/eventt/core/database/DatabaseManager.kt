@@ -169,6 +169,8 @@ object DatabaseManager {
                 "ALTER TABLE assets ADD COLUMN is_bpc INTEGER DEFAULT 0",
                 // Live z-score alerts (see PriceAlertModel.zTarget); null for fixed-price ones.
                 "ALTER TABLE price_alerts ADD COLUMN z_target REAL",
+                // Convert = write-off + synthetic purchase; the link lets undoing either one remove the other.
+                "ALTER TABLE inventory_adjustments ADD COLUMN linked_tx_id INTEGER",
             )
         conn.createStatement().use { stmt ->
             migrations.forEach { sql ->
@@ -812,6 +814,9 @@ object DatabaseManager {
     fun <T> transaction(block: Connection.() -> T): T =
         synchronized(this) {
             val conn = getConnection()
+            // Nested call (same thread, we hold the lock): join the outer transaction -- committing
+            // here would commit the outer one's half-done work and break its atomicity.
+            if (!conn.autoCommit) return@synchronized conn.block()
             val wasAutoCommit = conn.autoCommit
             conn.autoCommit = false
             try {
