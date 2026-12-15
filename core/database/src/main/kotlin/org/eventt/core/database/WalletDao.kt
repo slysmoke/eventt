@@ -538,7 +538,6 @@ object WalletDao {
                 FROM combined
                 GROUP BY day
                 ORDER BY day DESC
-                LIMIT 90
                 """.trimIndent(),
             ).use { stmt ->
                 var i = 1

@@ -503,7 +503,7 @@ private fun PnlTab(
                 if (fifo != null) {
                     PnlBarChart(days.map { realizedByDay[it] ?: 0.0 }, days, Modifier.fillMaxSize())
                 } else {
-                    val chronological = daily.reversed()
+                    val chronological = daily.take(90).reversed()
                     PnlBarChart(chronological.map { it.net }, chronological.map { it.date }, Modifier.fillMaxSize())
                 }
             }
