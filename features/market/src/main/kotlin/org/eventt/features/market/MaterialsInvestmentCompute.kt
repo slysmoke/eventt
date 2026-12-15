@@ -20,6 +20,11 @@ private const val LONG_HISTORY_DAYS = 365
 // the two can't drift apart again.
 internal const val BACKTEST_MIN_RUNWAY_DAYS = 5
 
+internal fun org.eventt.core.model.MarketHistoryModel.epochDay() =
+    java.time.LocalDate
+        .parse(date.take(10))
+        .toEpochDay()
+
 // ─── Materials Investment (long-term dip-buying / DCA analysis) ───────────
 //
 // Idea: minerals, ice products, moon materials and PI materials (the "Materials" group under
@@ -311,7 +316,13 @@ internal fun computeMaterialCandidate(
     // full thing.
     val fullHistory =
         fetchHistory(typeId, regionId, historySource, days = maxOf(lookbackDays + BACKTEST_MIN_RUNWAY_DAYS, LONG_HISTORY_DAYS))
-    val window = fullHistory.take(lookbackDays)
+    // The last lookbackDays calendar days, not rows: ESI omits no-trade days, so for a thin item
+    // `take(lookbackDays)` reached back months and compared today's price with a stale average.
+    val cutoff =
+        java.time.LocalDate
+            .now()
+            .toEpochDay() - lookbackDays
+    val window = fullHistory.filter { it.epochDay() > cutoff }
     // Require most of the window to actually have trades -- a couple of stale rows scattered over
     // months isn't enough to call today's price "cheap" or "expensive" relative to.
     if (window.size < (lookbackDays / 3).coerceAtLeast(5)) return null
@@ -410,7 +421,9 @@ internal fun backtestDipStrategy(
     sellAtZ: Double? = null,
 ): BacktestResult? {
     val asc = history.sortedBy { it.date }
-    if (asc.size < lookbackDays + BACKTEST_MIN_RUNWAY_DAYS) return null // not enough history to replay the rule meaningfully
+    val days = asc.map { it.epochDay() }
+    // Not enough history to replay the rule meaningfully.
+    if (asc.isEmpty() || days.last() - days.first() < lookbackDays + BACKTEST_MIN_RUNWAY_DAYS) return null
     val prices = asc.map { it.average }
     val rawZ = vwapZScore(prices, vwap(prices, asc.map { it.volume.toDouble() }, Z_FILTER_PERIOD), Z_FILTER_PERIOD)
     val smoothZ = ema(rawZ, VWAP_SMOOTH)
@@ -425,7 +438,11 @@ internal fun backtestDipStrategy(
 
     fun pnlPct(price: Double) = (realized + qty * price * fees.sellMultiplier - openCost) / peakCapital * 100.0
 
-    for (i in lookbackDays until asc.size) {
+    // Same calendar-day window as the live scan: rows of the lookbackDays days before day i.
+    var from = 0
+    for (i in asc.indices) {
+        if (days[i] - days.first() < lookbackDays) continue
+        while (days[from] <= days[i] - lookbackDays - 1) from++
         val price = asc[i].average
         if (price <= 0.0) continue
         val proceeds = qty * price * fees.sellMultiplier
@@ -437,7 +454,8 @@ internal fun backtestDipStrategy(
             openCost = 0.0
             trips++
         } else {
-            val windowAvg = asc.subList(i - lookbackDays, i).map { it.average }.average()
+            val window = asc.subList(from, i)
+            val windowAvg = if (window.size >= (lookbackDays / 3).coerceAtLeast(5)) window.map { it.average }.average() else 0.0
             val zOk = maxZ == null || (smoothZ[i] ?: maxZ) <= maxZ
             if (zOk && windowAvg > 0.0 && price <= windowAvg * (1.0 - minDiscountPct / 100.0)) {
                 qty += BACKTEST_ISK_PER_SIGNAL / (price * fees.buyMultiplier)

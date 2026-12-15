@@ -104,4 +104,14 @@ class BacktestDipStrategyTest {
         open.buySignals shouldBe 40
         (capped.buySignals in 1 until 40) shouldBe true
     }
+
+    @Test
+    fun `the window is calendar days, so sparse old trades don't make a flat price look like a dip`() {
+        // A thin item: one trade every 10 days at 20 long ago, then two flat months at 10. Counting
+        // 30 rows instead of 30 days pulled the old 20s into the window and saw a 50 % "dip".
+        val old = (300 downTo 100 step 10).map { row(it.toLong(), 20.0) }
+        val recent = (60 downTo 0).map { row(it.toLong(), 10.0) }
+
+        backtestDipStrategy(old + recent, lookbackDays = 30, minDiscountPct = 5.0) shouldBe null
+    }
 }
