@@ -339,8 +339,9 @@ data class PnlWindow(
 
 fun List<DailyWalletEntry>.toPnlWindow(referenceDate: LocalDate = LocalDate.now()): PnlWindow {
     val today = referenceDate.toString()
-    val week7Start = referenceDate.minusDays(7).toString()
-    val month30Start = referenceDate.minusDays(30).toString()
+    // N days including today, the same window as the Wallet period switch's "7d"/"30d".
+    val week7Start = referenceDate.minusDays(6).toString()
+    val month30Start = referenceDate.minusDays(29).toString()
     val last30d = filter { it.date >= month30Start }
     return PnlWindow(
         todayNet = firstOrNull { it.date == today }?.net ?: 0.0,

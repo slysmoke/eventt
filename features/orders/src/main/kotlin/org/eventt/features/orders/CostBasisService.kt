@@ -410,9 +410,10 @@ data class RealizedPnlWindow(
 
 fun CostBasisService.FifoResult.realizedPnlWindow(referenceDate: LocalDate = LocalDate.now()): RealizedPnlWindow {
     val today = referenceDate.toString()
-    val week7Start = referenceDate.minusDays(7).toString()
-    val month30Start = referenceDate.minusDays(30).toString()
-    val year365Start = referenceDate.minusDays(365).toString()
+    // N days including today, the same window as the Wallet period switch's "7d"/"30d".
+    val week7Start = referenceDate.minusDays(6).toString()
+    val month30Start = referenceDate.minusDays(29).toString()
+    val year365Start = referenceDate.minusDays(364).toString()
 
     fun dayOf(sell: CostBasisService.RealizedSellTx) = sell.date.substring(0, 10)
     return RealizedPnlWindow(

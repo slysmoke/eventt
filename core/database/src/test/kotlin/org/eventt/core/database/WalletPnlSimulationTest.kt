@@ -135,8 +135,8 @@ class WalletPnlSimulationTest {
             val window = breakdown.toPnlWindow(date)
 
             val expectedToday = seenDays.lastOrNull { it.date == date }?.net ?: 0.0
-            val expectedNet7 = seenDays.filter { it.date >= date.minusDays(7) }.sumOf { it.net }
-            val expectedNet30 = seenDays.filter { it.date >= date.minusDays(30) }.sumOf { it.net }
+            val expectedNet7 = seenDays.filter { it.date >= date.minusDays(6) }.sumOf { it.net }
+            val expectedNet30 = seenDays.filter { it.date >= date.minusDays(29) }.sumOf { it.net }
             val expectedNetAll = seenDays.sumOf { it.net }
 
             withClue("as of $date (weekend=$isWeekend)") {
