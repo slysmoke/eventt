@@ -183,13 +183,6 @@ private interface X11Lib : Library {
         keyboardMode: Int,
     ): Int
 
-    fun XUngrabKey(
-        display: Pointer,
-        keycode: Int,
-        modifiers: Int,
-        grabWindow: NativeLong,
-    ): Int
-
     fun XPending(display: Pointer): Int
 
     fun XSync(

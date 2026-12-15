@@ -117,8 +117,6 @@ object NostrOrderDao {
             }
         }
 
-    fun getMine(pubkey: String): List<NostrOrderModel> = queryActive().filter { it.pubkey == pubkey && it.isMine }
-
     fun getByCoordinate(
         orderUuid: String,
         pubkey: String,
@@ -151,12 +149,6 @@ object NostrOrderDao {
             rawEventJson = getString("raw_event_json"),
             isMine = getInt("is_mine") == 1,
         )
-
-    fun purgeExpired() {
-        DatabaseManager.transaction {
-            prepareStatement("DELETE FROM nostr_orders WHERE expiration <= strftime('%s','now')").use { it.executeUpdate() }
-        }
-    }
 
     /** Appends one row to the posting-rate log — call only for genuinely new orders, never renew/cancel republishes. */
     fun recordPost(pubkey: String) {

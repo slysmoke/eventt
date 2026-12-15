@@ -97,9 +97,6 @@ object QuartzGateway {
         return NIP17Factory().createMessageNIP17(template, signer).wraps
     }
 
-    /** True when [event] is a NIP-59 gift wrap (kind 1059) — the shape everything in our DM subscription receives. */
-    fun isGiftWrap(event: Event): Boolean = event is GiftWrapEvent
-
     /** The gift wrap's own (unencrypted) recipient tag — used to route without decrypting anything. */
     fun giftWrapRecipient(event: Event): String? = (event as? GiftWrapEvent)?.recipientPubKey()
 

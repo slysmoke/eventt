@@ -113,11 +113,6 @@ object EsiCacheManager {
         }
     }
 
-    fun checkState(
-        endpoint: String,
-        params: Map<String, String>? = null,
-    ): CacheState = get(endpoint, params).state
-
     fun getExpiry(
         endpoint: String,
         params: Map<String, String>? = null,

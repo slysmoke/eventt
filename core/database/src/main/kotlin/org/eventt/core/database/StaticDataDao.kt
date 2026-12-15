@@ -179,19 +179,6 @@ object StaticDataDao {
 
     // ─── Groups ───────────────────────────────────────────────────────────
 
-    fun insertGroup(group: StaticGroupModel) {
-        DatabaseManager.transaction {
-            prepareStatement(
-                "INSERT OR REPLACE INTO static_groups (group_id, name, category_id) VALUES (?, ?, ?)",
-            ).use { stmt ->
-                stmt.setInt(1, group.groupId)
-                stmt.setString(2, group.name)
-                stmt.setInt(3, group.categoryId)
-                stmt.executeUpdate()
-            }
-        }
-    }
-
     fun bulkInsertGroups(groups: List<StaticGroupModel>) {
         if (groups.isEmpty()) return
         DatabaseManager.transaction {
@@ -276,19 +263,6 @@ object StaticDataDao {
         }
 
     // ─── Market Groups ──────────────────────────────────────────────────
-
-    fun insertMarketGroup(group: StaticMarketGroupModel) {
-        DatabaseManager.transaction {
-            prepareStatement(
-                "INSERT OR REPLACE INTO market_groups (market_group_id, name, parent_group_id) VALUES (?, ?, ?)",
-            ).use { stmt ->
-                stmt.setInt(1, group.marketGroupId)
-                stmt.setString(2, group.name)
-                group.parentGroupId?.let { stmt.setInt(3, it) } ?: stmt.setNull(3, java.sql.Types.INTEGER)
-                stmt.executeUpdate()
-            }
-        }
-    }
 
     fun bulkInsertMarketGroups(groups: List<StaticMarketGroupModel>) {
         if (groups.isEmpty()) return
@@ -425,26 +399,6 @@ object StaticDataDao {
 
     // ─── Stations ─────────────────────────────────────────────────────────
 
-    fun insertStation(station: StaticStationModel) {
-        DatabaseManager.transaction {
-            prepareStatement(
-                """
-                INSERT OR REPLACE INTO static_stations (station_id, name, system_id, system_name, region_id, region_name, type_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """.trimIndent(),
-            ).use { stmt ->
-                stmt.setLong(1, station.stationId)
-                stmt.setString(2, station.name)
-                stmt.setInt(3, station.systemId)
-                stmt.setString(4, station.systemName)
-                stmt.setInt(5, station.regionId)
-                stmt.setString(6, station.regionName)
-                stmt.setInt(7, station.typeId)
-                stmt.executeUpdate()
-            }
-        }
-    }
-
     fun bulkInsertStations(stations: List<StaticStationModel>) {
         if (stations.isEmpty()) return
         DatabaseManager.transaction {
@@ -500,18 +454,6 @@ object StaticDataDao {
         }
 
     // ─── Regions ──────────────────────────────────────────────────────────
-
-    fun insertRegion(region: StaticRegionModel) {
-        DatabaseManager.transaction {
-            prepareStatement(
-                "INSERT OR REPLACE INTO static_regions (region_id, name) VALUES (?, ?)",
-            ).use { stmt ->
-                stmt.setInt(1, region.regionId)
-                stmt.setString(2, region.name)
-                stmt.executeUpdate()
-            }
-        }
-    }
 
     fun bulkInsertRegions(regions: List<StaticRegionModel>) {
         if (regions.isEmpty()) return
@@ -579,19 +521,6 @@ object StaticDataDao {
         }
 
     // ─── Systems ──────────────────────────────────────────────────────────
-
-    fun insertSystem(system: StaticSystemModel) {
-        DatabaseManager.transaction {
-            prepareStatement(
-                "INSERT OR REPLACE INTO static_systems (system_id, name, region_id) VALUES (?, ?, ?)",
-            ).use { stmt ->
-                stmt.setInt(1, system.systemId)
-                stmt.setString(2, system.name)
-                stmt.setInt(3, system.regionId)
-                stmt.executeUpdate()
-            }
-        }
-    }
 
     fun bulkInsertSystems(systems: List<StaticSystemModel>) {
         if (systems.isEmpty()) return

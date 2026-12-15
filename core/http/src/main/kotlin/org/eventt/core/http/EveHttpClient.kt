@@ -3,7 +3,6 @@ package org.eventt.core.http
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
-import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
 
 object EveHttpClient {
@@ -29,7 +28,7 @@ object EveHttpClient {
         synchronized(lockObj) { instance = null }
     }
 
-    fun getClient(enableLogging: Boolean = false): OkHttpClient {
+    fun getClient(): OkHttpClient {
         instance?.let { return it }
         synchronized(lockObj) {
             instance?.let { return it }
@@ -46,14 +45,6 @@ object EveHttpClient {
                     .retryOnConnectionFailure(true)
                     .addInterceptor(UserAgentInterceptor { userAgent })
                     .addInterceptor(EsiThrottleInterceptor())
-
-            if (enableLogging) {
-                val logging =
-                    HttpLoggingInterceptor().apply {
-                        level = HttpLoggingInterceptor.Level.BODY
-                    }
-                clientBuilder.addInterceptor(logging)
-            }
 
             val built = clientBuilder.build()
             instance = built

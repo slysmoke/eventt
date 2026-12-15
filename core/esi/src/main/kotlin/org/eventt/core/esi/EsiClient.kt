@@ -381,53 +381,6 @@ object EsiClient {
         return json.decodeFromString<T>(body)
     }
 
-    /**
-     * Make a GET request with character auth token (auto-refresh if needed).
-     */
-    inline fun <reified T> getAuthenticated(
-        characterId: Int,
-        endpoint: String,
-        params: Map<String, String> = emptyMap(),
-        page: Int? = null,
-    ): T {
-        val accessToken =
-            SsoAuthManager.ensureTokenFresh(characterId)
-                ?: throw IOException("Could not refresh access token for character $characterId")
-        return get(endpoint, params, accessToken, page)
-    }
-
-    /**
-     * Get paginated results (auto-fetches all pages).
-     */
-    inline fun <reified T> getAllPages(
-        characterId: Int? = null,
-        endpoint: String,
-        params: Map<String, String> = emptyMap(),
-    ): List<T> {
-        val allResults = mutableListOf<T>()
-        var page = 1
-
-        while (true) {
-            val (body, metadata) =
-                if (characterId != null) {
-                    val token =
-                        SsoAuthManager.ensureTokenFresh(characterId)
-                            ?: break
-                    getRaw(endpoint, params, token, page, characterId)
-                } else {
-                    getRaw(endpoint, params, null, page)
-                }
-
-            val list = json.decodeFromString<List<T>>(body)
-            allResults.addAll(list)
-
-            if (metadata.totalPages <= page || list.isEmpty()) break
-            page++
-        }
-
-        return allResults
-    }
-
     // ─── ESI Endpoint Helpers ─────────────────────────────────────────────
 
     // --- Public Endpoints ---
@@ -592,15 +545,7 @@ object EsiClient {
 
     fun getUniverseType(typeId: Int): Map<String, Any?> = getMap("/universe/types/$typeId/")
 
-    fun getUniverseGroup(groupId: Int): Map<String, Any?> = getMap("/universe/groups/$groupId/")
-
-    fun getUniverseStation(stationId: Long): Map<String, Any?> = getMap("/universe/stations/$stationId/")
-
-    fun getUniverseRegion(regionId: Int): Map<String, Any?> = getMap("/universe/regions/$regionId/")
-
     fun getUniverseSystem(systemId: Int): Map<String, Any?> = getMap("/universe/systems/$systemId/")
-
-    fun getUniverseConstellation(constId: Int): Map<String, Any?> = getMap("/universe/constellations/$constId/")
 
     // Public endpoint — stargate topology never changes, so ESI's own cache TTL is long and we
     // additionally persist every edge locally (see core/staticdata/JumpGraphService.kt).
@@ -676,18 +621,6 @@ object EsiClient {
             null
         }
 
-    // --- Market Group Endpoints ---
-
-    fun getMarketGroupIds(): List<Int> = get("/markets/groups/")
-
-    fun getMarketGroupTypeIds(groupId: Int): List<Int> =
-        try {
-            val data = getMap("/markets/groups/$groupId/")
-            (data["types"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList()
-        } catch (e: Exception) {
-            emptyList()
-        }
-
     // --- Market Endpoints ---
 
     /** Returns a map of typeId → adjustedPrice from /markets/prices/ (cached by ESI for ~1 day). */
@@ -711,9 +644,6 @@ object EsiClient {
             emptyMap()
         }
     }
-
-    fun getMarketStructureOrders(structureId: Long): List<Map<String, Any?>> =
-        getAllMaps(endpoint = "/markets/structures/$structureId/orders/", params = mapOf("order_type" to "all"))
 
     fun getMarketRegionOrders(
         regionId: Int,
@@ -944,11 +874,6 @@ object EsiClient {
         val fullParams = (params ?: emptyMap()).toMutableMap().apply { put("datasource", ESI_DATASOURCE) }
         return EsiCacheManager.getLastModifiedMillis(endpoint, fullParams)
     }
-
-    // Forces the next call to this endpoint to hit ESI live instead of serving a cached response
-    // that's technically still within its TTL but is now known to be stale — e.g. right after a
-    // Marketlogs file import taught us the true current order state.
-    fun invalidateEndpointCache(endpoint: String) = EsiCacheManager.invalidateEndpoint(endpoint)
 
     // ─── UI Endpoints (in-game window control) ────────────────────────────
 

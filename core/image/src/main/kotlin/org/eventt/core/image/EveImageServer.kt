@@ -103,14 +103,6 @@ object EveImageServer {
     ): BufferedImage? = loadImage(ImageCategory.TYPES, typeId, ImageVariation.ICON, size)
 
     /**
-     * Get type render (for display).
-     */
-    fun getTypeRender(
-        typeId: Int,
-        size: Int = 256,
-    ): BufferedImage? = loadImage(ImageCategory.TYPES, typeId, ImageVariation.RENDER, size)
-
-    /**
      * Get character portrait.
      */
     fun getCharacterPortrait(
