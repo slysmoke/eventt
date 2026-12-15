@@ -87,19 +87,17 @@ object InterRegionQueue {
         _currentTypeId.value = item.typeId
 
         if (phase == RegionPhase.PRICE) {
-            scope.launch {
-                runCatching { EsiClient.openMarketWindow(item.charId, item.typeId) }
-                copyToClipboard(formatEveSigFigPrice(item.priceToSet))
-            }
+            // Copy before the ESI call, not after it: a quick second press (the quantity) would
+            // otherwise copy first and be overwritten by this price when the round trip returns.
+            copyToClipboard(formatEveSigFigPrice(item.priceToSet))
+            scope.launch { runCatching { EsiClient.openMarketWindow(item.charId, item.typeId) } }
             if (copyVolume) {
                 phase = RegionPhase.VOLUME
             } else {
                 cursor.incrementAndGet()
             }
         } else {
-            scope.launch {
-                copyToClipboard(item.volume.coerceAtLeast(1).toString())
-            }
+            copyToClipboard(item.volume.coerceAtLeast(1).toString())
             cursor.incrementAndGet()
             phase = RegionPhase.PRICE
         }

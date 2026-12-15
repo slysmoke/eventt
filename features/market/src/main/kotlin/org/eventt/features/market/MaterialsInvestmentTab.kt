@@ -818,7 +818,8 @@ internal fun MaterialsInvestmentTab(
                                 onIgnore = { saveIgnored(ignored + (alloc.candidate.typeId to alloc.candidate.typeName)) },
                                 onCreateAlerts = {
                                     scope.launch {
-                                        val n = withContext(Dispatchers.IO) { createAlerts(listOf(alloc), scanRegionId ?: regionId, charId) }
+                                        val n =
+                                            withContext(Dispatchers.IO) { createAlerts(listOf(alloc), scanRegionId ?: regionId, charId) }
                                         statusMsg = getString(Res.string.alerts_set_one, n, alloc.candidate.typeName)
                                     }
                                 },

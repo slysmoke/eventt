@@ -154,9 +154,9 @@ object PendingOrdersQueue {
         nextOrderId = null
         lastOrderId = order.orderId
         _currentOrderId.value = order.orderId
-        scope.launch {
-            runCatching { EsiClient.openMarketWindow(order.charId, order.typeId) }
-            copyToClipboard(formatEveSigFigPrice(order.priceToSet))
-        }
+        // Copy before the ESI call: two quick presses would otherwise race, and the first order's
+        // price could land after the second's.
+        copyToClipboard(formatEveSigFigPrice(order.priceToSet))
+        scope.launch { runCatching { EsiClient.openMarketWindow(order.charId, order.typeId) } }
     }
 }

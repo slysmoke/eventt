@@ -1,9 +1,9 @@
 package org.eventt.features.market
 
-import kotlin.math.ceil
 import org.eventt.core.database.ActiveOrderDao
 import org.eventt.core.database.StaticDataDao
 import org.eventt.core.database.WalletDao
+import kotlin.math.ceil
 import kotlin.math.sqrt
 
 // How far back a structural-break check and the strategy backtest look, independent of the live

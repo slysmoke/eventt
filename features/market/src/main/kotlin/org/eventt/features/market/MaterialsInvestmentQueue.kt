@@ -74,19 +74,17 @@ object MaterialsInvestmentQueue {
         _currentTypeId.value = item.typeId
 
         if (phase == Phase.PRICE) {
-            scope.launch {
-                item.charId?.let { runCatching { EsiClient.openMarketWindow(it, item.typeId) } }
-                copyToClipboard(formatEveSigFigPrice(item.price))
-            }
+            // Copy before the ESI call, not after it: a quick second press (the quantity) would
+            // otherwise copy first and be overwritten by this price when the round trip returns.
+            copyToClipboard(formatEveSigFigPrice(item.price))
+            item.charId?.let { scope.launch { runCatching { EsiClient.openMarketWindow(it, item.typeId) } } }
             if (copyVolume) {
                 phase = Phase.VOLUME
             } else {
                 cursor.incrementAndGet()
             }
         } else {
-            scope.launch {
-                copyToClipboard(item.qty.coerceAtLeast(1).toString())
-            }
+            copyToClipboard(item.qty.coerceAtLeast(1).toString())
             cursor.incrementAndGet()
             phase = Phase.PRICE
         }
