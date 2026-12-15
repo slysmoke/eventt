@@ -270,7 +270,8 @@ object EsiClient {
             // 401 Unauthorized — refresh token and retry once
             if (response.code == 401 && characterId != null) {
                 response.close()
-                currentToken = SsoAuthManager.ensureTokenFresh(characterId)
+                // Pass the rejected token: its stored expiry may still look fine (revoked server-side).
+                currentToken = SsoAuthManager.ensureTokenFresh(characterId, rejected = currentToken)
                     ?: throw IOException("HTTP 401 and the access token for character $characterId could not be refreshed")
                 response = client.newCall(buildRequest(includeConditional = false)).execute()
             }
@@ -478,7 +479,7 @@ object EsiClient {
             if (response.code == 401) {
                 response.close()
                 token =
-                    SsoAuthManager.ensureTokenFresh(characterId)
+                    SsoAuthManager.ensureTokenFresh(characterId, rejected = token)
                         ?: throw IOException("Token refresh failed after 401 for character $characterId")
                 response = client.newCall(buildRequest(token)).execute()
             }

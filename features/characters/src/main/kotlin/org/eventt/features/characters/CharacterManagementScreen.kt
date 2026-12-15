@@ -94,8 +94,13 @@ fun CharacterManagementScreen() {
 
     // Auth dialog
     if (showAuthDialog) {
+        // Closing the dialog cancels a login in progress (stops the wait and frees port 8000).
+        fun closeAuthDialog() {
+            if (isLoading) SsoAuthManager.cancelAuth()
+            showAuthDialog = false
+        }
         AlertDialog(
-            onDismissRequest = { showAuthDialog = false },
+            onDismissRequest = ::closeAuthDialog,
             title = { Text(stringResource(Res.string.add_character)) },
             text = {
                 Column {
@@ -141,7 +146,7 @@ fun CharacterManagementScreen() {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAuthDialog = false }) { Text(stringResource(Res.string.cancel)) }
+                TextButton(onClick = ::closeAuthDialog) { Text(stringResource(Res.string.cancel)) }
             },
         )
     }

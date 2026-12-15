@@ -8,4 +8,6 @@
     <string name="token_exchange_failed">Не удалось обменять токен — код недействителен или истёк</string>
     <string name="html_no_code">&lt;html&gt;&lt;body&gt;&lt;h1&gt;Ошибка авторизации&lt;/h1&gt;&lt;p&gt;Код авторизации не получен.&lt;/p&gt;&lt;p&gt;Это окно можно закрыть.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
     <string name="no_auth_code">В обратном вызове нет кода авторизации</string>
+    <string name="html_invalid_state">&lt;html&gt;&lt;body&gt;&lt;h1&gt;Ошибка авторизации&lt;/h1&gt;&lt;p&gt;Неверный, отсутствующий или уже использованный state.&lt;/p&gt;&lt;p&gt;Это окно можно закрыть.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+    <string name="auth_port_busy">Порт 8000 занят (другая программа или вторая копия приложения). Закройте её и попробуйте снова.</string>
 </resources>

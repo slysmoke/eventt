@@ -93,7 +93,7 @@ class EsiClientTest {
 
     @Test
     fun `a 401 with a character id refreshes the token and retries once`() {
-        every { SsoAuthManager.ensureTokenFresh(42) } returns "fresh-token"
+        every { SsoAuthManager.ensureTokenFresh(42, any()) } returns "fresh-token"
         server.enqueue(MockResponse().setResponseCode(401))
         server.enqueue(MockResponse().setResponseCode(200).setBody("ok-body").setHeader("Cache-Control", "max-age=300"))
 
@@ -213,7 +213,7 @@ class EsiClientTest {
 
     @Test
     fun `getCharacterOrders fetches every page and merges them into one result`() {
-        every { SsoAuthManager.ensureTokenFresh(99) } returns "token-99"
+        every { SsoAuthManager.ensureTokenFresh(99, any()) } returns "token-99"
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -237,7 +237,7 @@ class EsiClientTest {
 
     @Test
     fun `a Last-Modified change mid-pagination is logged once, not on every later page`() {
-        every { SsoAuthManager.ensureTokenFresh(99) } returns "token-99"
+        every { SsoAuthManager.ensureTokenFresh(99, any()) } returns "token-99"
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -279,7 +279,7 @@ class EsiClientTest {
 
     @Test
     fun `a second call for the same paginated resource is served from the merged cache`() {
-        every { SsoAuthManager.ensureTokenFresh(99) } returns "token-99"
+        every { SsoAuthManager.ensureTokenFresh(99, any()) } returns "token-99"
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -319,7 +319,7 @@ class EsiClientTest {
 
     @Test
     fun `offline with only stale per-page caches returns every cached page instead of failing`() {
-        every { SsoAuthManager.ensureTokenFresh(99) } returns "token-99"
+        every { SsoAuthManager.ensureTokenFresh(99, any()) } returns "token-99"
         cacheStale("/characters/99/orders/", 1, """[{"order_id":1}]""")
         cacheStale("/characters/99/orders/", 2, """[{"order_id":2}]""")
         tripOffline()
@@ -331,7 +331,7 @@ class EsiClientTest {
 
     @Test
     fun `a stale page 1 serves the merged snapshot, not a leftover page from an older, longer list`() {
-        every { SsoAuthManager.ensureTokenFresh(99) } returns "token-99"
+        every { SsoAuthManager.ensureTokenFresh(99, any()) } returns "token-99"
         cacheStale("/characters/99/orders/", null, """[{"order_id":1},{"order_id":2}]""") // last full fetch: 2 pages
         cacheStale("/characters/99/orders/", 1, """[{"order_id":1}]""")
         cacheStale("/characters/99/orders/", 2, """[{"order_id":2}]""")
@@ -353,7 +353,7 @@ class EsiClientTest {
 
     @Test
     fun `postCharacterFitting posts the fitting and returns the new fitting id`() {
-        every { SsoAuthManager.ensureTokenFresh(7) } returns "token-7"
+        every { SsoAuthManager.ensureTokenFresh(7, any()) } returns "token-7"
         server.enqueue(MockResponse().setResponseCode(201).setBody("""{"fitting_id":555}"""))
 
         val fittingId = EsiClient.postCharacterFitting(7, sampleFitting)
@@ -367,7 +367,7 @@ class EsiClientTest {
 
     @Test
     fun `postCharacterFitting retries once on 401 with a refreshed token`() {
-        every { SsoAuthManager.ensureTokenFresh(7) } returns "token-7" andThen "fresh-token-7"
+        every { SsoAuthManager.ensureTokenFresh(7, any()) } returns "token-7" andThen "fresh-token-7"
         server.enqueue(MockResponse().setResponseCode(401))
         server.enqueue(MockResponse().setResponseCode(201).setBody("""{"fitting_id":556}"""))
 
@@ -383,7 +383,7 @@ class EsiClientTest {
     fun `postCharacterFitting throws IOException on a non-2xx response`() {
         // 400 is a plain client error — EsiThrottleInterceptor only retries 429/420/5xx, so this
         // returns as-is on the first attempt (unlike 420, which would trigger a 60s real backoff).
-        every { SsoAuthManager.ensureTokenFresh(7) } returns "token-7"
+        every { SsoAuthManager.ensureTokenFresh(7, any()) } returns "token-7"
         server.enqueue(MockResponse().setResponseCode(400).setBody("invalid fitting"))
 
         try {

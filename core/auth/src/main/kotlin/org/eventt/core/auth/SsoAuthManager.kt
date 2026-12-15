@@ -8,12 +8,17 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.eventt.auth.generated.resources.*
 import org.eventt.core.database.CharacterDao
+import org.eventt.core.database.DatabaseManager
 import org.eventt.core.http.EveHttpClient
 import org.eventt.core.model.CharacterModel
 import org.eventt.core.model.stringBlocking
 import java.awt.Desktop
+import java.net.BindException
 import java.net.InetSocketAddress
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 private const val ESI_SSO_URL = "https://login.eveonline.com/v2/oauth"
 private const val ESI_VERIFY_URL = "https://login.eveonline.com/oauth/verify"
@@ -57,6 +62,12 @@ object SsoAuthManager {
         ).joinToString(" ")
 
     private var server: HttpServer? = null
+    private var serverExecutor: ExecutorService? = null
+
+    // One refresh at a time per character: parallel ESI calls hitting an expiring token would each
+    // POST /token, and SSO rotates the refresh token -- an older one written last could log the
+    // character out.
+    private val refreshLocks = ConcurrentHashMap<Int, Any>()
 
     @Volatile
     private var authResult: AuthResult? = null
@@ -89,6 +100,15 @@ object SsoAuthManager {
         expectedState = state
         authResult = null
 
+        try {
+            startCallbackServer()
+        } catch (e: BindException) {
+            println("[Auth] Port 8000 busy: ${e.message}")
+            codeVerifier = null
+            expectedState = null
+            return AuthResult(success = false, error = stringBlocking(Res.string.auth_port_busy))
+        }
+
         // Properly encode for OAuth2: scope uses space-separated, redirect uses percent-encoding
         val encodedScopes = java.net.URLEncoder.encode(SCOPES, "UTF-8")
         val encodedRedirect = java.net.URLEncoder.encode(CALLBACK_URL, "UTF-8")
@@ -102,8 +122,6 @@ object SsoAuthManager {
         println("[Auth] Redirect URI: $CALLBACK_URL")
         println("[Auth] State: $state")
         println("[Auth] Scopes: ${SCOPES.split(" ").size} scopes")
-
-        startCallbackServer()
 
         try {
             if (Desktop.isDesktopSupported()) {
@@ -130,12 +148,19 @@ object SsoAuthManager {
 
         stopServer()
 
-        return if (authResult != null) {
-            authResult!!
-        } else {
+        return authResult ?: run {
             println("[Auth] Auth timed out after 5 minutes")
             AuthResult(success = false, error = stringBlocking(Res.string.auth_timeout))
         }
+    }
+
+    /** The dialog's Cancel: ends the wait in [startAuth] and closes port 8000, so a late callback adds nothing. */
+    fun cancelAuth() {
+        synchronized(lock) {
+            expectedState = null
+            if (authResult == null) authResult = AuthResult(success = false)
+        }
+        stopServer()
     }
 
     fun refreshToken(refreshToken: String): TokenResponse? {
@@ -189,28 +214,33 @@ object SsoAuthManager {
         }
     }
 
-    fun ensureTokenFresh(characterId: Int): String? {
-        val expiry = CharacterDao.getTokenExpiry(characterId)
-        val now = System.currentTimeMillis()
+    /**
+     * A usable access token, refreshed when it's within a minute of expiry. [rejected] = the token
+     * ESI just answered 401 to: refresh even though the stored expiry says it's still good (revoked
+     * server-side) -- unless another call already replaced it, then that newer token is returned.
+     */
+    fun ensureTokenFresh(
+        characterId: Int,
+        rejected: String? = null,
+    ): String? =
+        synchronized(refreshLocks.getOrPut(characterId) { Any() }) {
+            // Read inside the lock: a caller that waited here usually finds the token a parallel call just refreshed.
+            val now = System.currentTimeMillis()
+            val stored = CharacterDao.getAccessToken(characterId)
+            val stillValid = CharacterDao.getTokenExpiry(characterId) - now > 60_000
+            if (stillValid && (rejected == null || stored != rejected)) return stored
 
-        if (expiry - now > 60_000) {
-            return CharacterDao.getAccessToken(characterId)
+            val refreshToken = runCatching { CharacterDao.getById(characterId)?.refreshToken }.getOrNull() ?: return null
+            val tokenResponse = refreshToken(refreshToken) ?: return null
+
+            // Both tokens in one transaction: a new access token next to an old, already-rotated
+            // refresh token would fail the next refresh and force a fresh login.
+            DatabaseManager.transaction {
+                CharacterDao.updateToken(characterId, tokenResponse.access_token, now + (tokenResponse.expires_in * 1000L))
+                CharacterDao.updateRefreshToken(characterId, tokenResponse.refresh_token)
+            }
+            tokenResponse.access_token
         }
-
-        val refreshToken =
-            runCatching {
-                val char = CharacterDao.getById(characterId)
-                char?.refreshToken
-            }.getOrNull() ?: return null
-
-        val tokenResponse = refreshToken(refreshToken) ?: return null
-
-        val expiresAt = now + (tokenResponse.expires_in * 1000L)
-        CharacterDao.updateToken(characterId, tokenResponse.access_token, expiresAt)
-        CharacterDao.updateRefreshToken(characterId, tokenResponse.refresh_token)
-
-        return tokenResponse.access_token
-    }
 
     @Serializable
     data class CharacterInfo(
@@ -233,7 +263,34 @@ object SsoAuthManager {
         println("[Auth] Callback server started on http://127.0.0.1:8000")
 
         srv.createContext("/callback") { exchange ->
-            val query = exchange.requestURI.query ?: ""
+            val responseHeaders = mapOf("Content-Type" to "text/html; charset=utf-8")
+            // Anything thrown here (network, bad JSON, SQLite) is dropped by HttpServer: without this
+            // the browser gets a reset and startAuth waits out its 5 minutes, then blames the browser.
+            try {
+                handleCallback(exchange, responseHeaders)
+            } catch (e: Exception) {
+                println("[Auth] Callback failed: ${e.message}")
+                synchronized(lock) {
+                    if (authResult == null) authResult = AuthResult(success = false, error = e.message ?: e.javaClass.simpleName)
+                }
+                runCatching { sendResponse(exchange, 500, stringBlocking(Res.string.html_auth_failed, e.message ?: ""), responseHeaders) }
+            }
+        }
+
+        // Daemon, and shut down with the server: a leftover non-daemon worker kept the JVM alive after the window closed.
+        val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "sso-callback").apply { isDaemon = true } }
+        serverExecutor = executor
+        srv.setExecutor(executor)
+        srv.start()
+    }
+
+    private fun handleCallback(
+        exchange: com.sun.net.httpserver.HttpExchange,
+        responseHeaders: Map<String, String>,
+    ) {
+        run {
+            // rawQuery: getQuery() has already decoded %XX, and decoding twice corrupts a '+' or '&' in the code.
+            val query = exchange.requestURI.rawQuery ?: ""
             val params = parseQueryString(query)
 
             println("[Auth] Callback received: $query")
@@ -242,15 +299,16 @@ object SsoAuthManager {
             val code = params["code"]
             val state = params["state"]
 
-            val responseHeaders = mapOf("Content-Type" to "text/html; charset=utf-8")
-
-            if (state == null || state != expectedState) {
-                val html =
-                    "<html><body><h1>Authentication failed</h1><p>Invalid or missing state.</p>" +
-                        "<p>You can close this window.</p></body></html>"
-                sendResponse(exchange, 400, html, responseHeaders)
-                println("[Auth] State mismatch — got ${state?.take(8)}, expected ${expectedState?.take(8)} — rejecting callback")
-                return@createContext
+            // The state is spent by the first callback that carries it: a reload or duplicate navigation
+            // would otherwise re-exchange a used code and overwrite a success with a failure.
+            val accepted =
+                synchronized(lock) {
+                    (state != null && state == expectedState).also { if (it) expectedState = null }
+                }
+            if (!accepted) {
+                sendResponse(exchange, 400, stringBlocking(Res.string.html_invalid_state), responseHeaders)
+                println("[Auth] State mismatch or already used — got ${state?.take(8)} — rejecting callback")
+                return
             }
 
             if (error != null) {
@@ -260,7 +318,7 @@ object SsoAuthManager {
                     authResult = AuthResult(success = false, error = stringBlocking(Res.string.sso_error, error))
                 }
                 println("[Auth] SSO error: $error")
-                return@createContext
+                return
             }
 
             if (code != null) {
@@ -294,17 +352,13 @@ object SsoAuthManager {
                 println("[Auth] No authorization code in callback")
             }
         }
-
-        srv.setExecutor(
-            java.util.concurrent.Executors
-                .newSingleThreadExecutor(),
-        )
-        srv.start()
     }
 
     private fun stopServer() {
         server?.stop(1)
         server = null
+        serverExecutor?.shutdown()
+        serverExecutor = null
     }
 
     private fun exchangeCodeForToken(code: String): CharacterModel? {
