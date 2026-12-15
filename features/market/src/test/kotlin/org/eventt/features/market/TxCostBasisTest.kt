@@ -59,4 +59,18 @@ class TxCostBasisTest {
         b.avgCost!! shouldBe (100.0 plusOrMinus 1e-9)
         b.realized shouldBe (4 * (130.0 * 0.925 - 103.0) plusOrMinus 1e-9)
     }
+
+    @Test
+    fun `a P2P buy carries no broker fee once the caller adds it back`() {
+        val b =
+            txCostBasis(
+                listOf(
+                    tx("2026-01-01", 10, 100.0, buy = true),
+                    tx("2026-01-02", 10, 100.0, buy = true).copy(isP2p = true),
+                ),
+                buyFeePct = 3.0,
+            )
+        // Real cost: 10 x 103 + 10 x 100 -> 101.5 a unit with the fee added back.
+        b.avgCost!! * 1.03 shouldBe (101.5 plusOrMinus 1e-9)
+    }
 }

@@ -123,26 +123,23 @@ internal fun txCostBasis(
     sellFeePct: Double = 0.0,
 ): TxCostBasis {
     var qty = 0L
+    // Pre-fee: callers add the broker fee themselves (MyTrades.costWithFee, fees.buyMultiplier). A P2P
+    // buy paid no fee, so it goes in as price / (1 + fee) -- adding the fee back then gives what it
+    // really cost, instead of charging it a broker fee it never paid.
     var avg = 0.0
-    // Same moving average, with the buy broker fee in: avg stays raw because callers add the fee
-    // themselves (MyTrades.costWithFee, fees.buyMultiplier).
-    var avgWithFee = 0.0
+    val buyMult = 1 + buyFeePct / 100
     var realized = 0.0
     for (t in transactions.sortedBy { it.date }) {
         if (t.isBuy) {
-            val withFee = if (t.isP2p) t.unitPrice else t.unitPrice * (1 + buyFeePct / 100)
-            avg = (avg * qty + t.unitPrice * t.quantity) / (qty + t.quantity)
-            avgWithFee = (avgWithFee * qty + withFee * t.quantity) / (qty + t.quantity)
+            val price = if (t.isP2p) t.unitPrice / buyMult else t.unitPrice
+            avg = (avg * qty + price * t.quantity) / (qty + t.quantity)
             qty += t.quantity
         } else {
             val matched = minOf(qty, t.quantity.toLong())
             val net = if (t.isP2p) t.unitPrice else t.unitPrice * (1 - sellFeePct / 100)
-            realized += (net - avgWithFee) * matched
+            realized += (net - avg * buyMult) * matched
             qty -= matched
-            if (qty == 0L) {
-                avg = 0.0
-                avgWithFee = 0.0
-            }
+            if (qty == 0L) avg = 0.0
         }
     }
     return TxCostBasis(avg.takeIf { qty > 0 }, realized)
@@ -152,8 +149,9 @@ internal fun computeMaterialPosition(
     transactions: List<WalletDao.RawTxRecord>,
     assetQty: Long,
     orders: List<ActiveOrderDao.ActiveOrderRecord> = emptyList(),
+    buyFeePct: Double = 0.0,
 ): MaterialPosition {
-    val avgBuy = txCostBasis(transactions).avgCost
+    val avgBuy = txCostBasis(transactions, buyFeePct).avgCost
     val sells = orders.filter { !it.isBuyOrder }
     val buys = orders.filter { it.isBuyOrder }
     val listed = sells.sumOf { it.volumeRemaining.toLong() }
@@ -298,6 +296,7 @@ internal fun computeMaterialCandidate(
                 myTransactionsByType?.get(typeId).orEmpty(),
                 myAssetQtyByType?.get(typeId) ?: 0L,
                 myOrdersByType?.get(typeId).orEmpty(),
+                fees.brokerFeePct,
             )
         } else {
             null
