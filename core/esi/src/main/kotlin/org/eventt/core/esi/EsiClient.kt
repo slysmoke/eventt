@@ -706,10 +706,11 @@ object EsiClient {
     fun getCharacterTransactions(characterId: Int): List<Map<String, Any?>> =
         getAllMaps(characterId = characterId, endpoint = "/characters/$characterId/wallet/transactions/")
 
-    fun getCharacterWallet(characterId: Int): Double {
-        val token = SsoAuthManager.ensureTokenFresh(characterId) ?: return 0.0
+    /** Null, not 0, without a token or a readable answer: callers keep the balance they already have. */
+    fun getCharacterWallet(characterId: Int): Double? {
+        val token = SsoAuthManager.ensureTokenFresh(characterId) ?: return null
         val (body, _) = getRaw("/characters/$characterId/wallet/", accessToken = token, characterId = characterId)
-        return body.trim().toDoubleOrNull() ?: 0.0
+        return body.trim().toDoubleOrNull()
     }
 
     // --- Corporation Endpoints ---

@@ -175,7 +175,12 @@ fun DashboardScreen(
                         if (corpId !=
                             null
                         ) {
-                            EsiClient.getCorporationWallet(corpId, acting).values.sum()
+                            // Empty = WALLET access denied, not a zero balance.
+                            EsiClient
+                                .getCorporationWallet(corpId, acting)
+                                .values
+                                .takeIf { it.isNotEmpty() }
+                                ?.sum()
                         } else {
                             EsiClient.getCharacterWallet(acting)
                         }

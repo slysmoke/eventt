@@ -20,6 +20,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -28,10 +29,12 @@ import org.eventt.core.database.StaticDataDao
 import org.eventt.core.database.ViewContext
 import org.eventt.core.database.WalletDao
 import org.eventt.core.esi.EsiClient
+import org.eventt.core.model.AppLog
 import org.eventt.core.model.DailyWalletEntry
 import org.eventt.core.model.stringBlocking
 import org.eventt.core.model.toPnlWindow
 import org.eventt.features.orders.CostBasisService
+import org.eventt.features.orders.WalletSyncService
 import org.eventt.features.orders.realizedPnlWindow
 import org.eventt.ui.common.*
 import org.eventt.ui.theme.negativeColor
@@ -58,24 +61,46 @@ fun WalletScreen(context: ViewContext?) {
     var isLoading by remember { mutableStateOf(false) }
     var refreshAvailableAt by remember { mutableStateOf<Long?>(null) }
     val pendingSearch by AppState.pendingWalletSearch.collectAsState()
+    val currentContext by rememberUpdatedState(context)
 
     suspend fun load(acting: Int) {
+        // A Refresh runs in the screen scope, which outlives a context switch: results that land
+        // after the user picked another character/corp are dropped instead of shown under it.
+        val ctx = context
+
+        fun current() = currentContext == ctx
         isLoading = true
-        loadWalletData(
-            charId,
-            corpId,
-            acting,
-            balanceCallback = { balance = it },
-            pnlCallback = { pnlBreakdown = it },
-            fifoCallback = { fifoResult = it },
-            transactionsCallback = { transactions = it },
-            journalCallback = { journal = it },
-            expiryCallback = { refreshAvailableAt = it },
-        )
-        isLoading = false
+        try {
+            loadWalletData(
+                charId,
+                corpId,
+                acting,
+                balanceCallback = { if (current()) balance = it },
+                pnlCallback = { if (current()) pnlBreakdown = it },
+                fifoCallback = { if (current()) fifoResult = it },
+                transactionsCallback = { if (current()) transactions = it },
+                journalCallback = { if (current()) journal = it },
+                expiryCallback = { if (current()) refreshAvailableAt = it },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.warn("Wallet", "load", e)
+        } finally {
+            if (current()) isLoading = false
+        }
     }
 
-    LaunchedEffect(context) { actingCharId?.let { load(it) } }
+    LaunchedEffect(context) {
+        // Nothing from the previous character/corp may linger if this one's load fails part-way.
+        balance = 0.0
+        pnlBreakdown = emptyList()
+        fifoResult = null
+        transactions = emptyList()
+        journal = emptyList()
+        refreshAvailableAt = null
+        actingCharId?.let { load(it) }
+    }
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -821,104 +846,31 @@ private suspend fun loadWalletData(
         )
         journalCallback(WalletDao.getJournalEntries(characterId = characterId, corporationId = corporationId))
 
-        // Fetch from ESI
+        // Live balance; null (no token, corp WALLET denied) keeps the DB balance shown above.
         try {
             val walletBalance =
                 if (isCorp) {
-                    EsiClient.getCorporationWallet(corporationId, actingCharId).values.sum()
+                    EsiClient
+                        .getCorporationWallet(corporationId, actingCharId)
+                        .values
+                        .takeIf { it.isNotEmpty() }
+                        ?.sum()
                 } else {
                     EsiClient.getCharacterWallet(characterId!!)
                 }
-            balanceCallback(walletBalance)
+            walletBalance?.let(balanceCallback)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            println("Error fetching wallet: ${e.message}")
+            AppLog.warn("Wallet", "balance ESI", e)
         }
 
-        try {
-            val journalEntries =
-                if (isCorp) EsiClient.getCorporationJournal(corporationId, actingCharId) else EsiClient.getCharacterJournal(characterId!!)
-            journalEntries.forEach { entry ->
-                try {
-                    WalletDao.insertJournalEntry(
-                        entryId = (entry["id"] as? Number)?.toLong() ?: 0,
-                        date = entry["date"] as? String ?: "",
-                        amount = (entry["amount"] as? Number)?.toDouble() ?: 0.0,
-                        balance = (entry["balance"] as? Number)?.toDouble() ?: 0.0,
-                        reason = entry["reason"] as? String ?: "",
-                        refType = entry["ref_type"] as? String ?: "",
-                        firstPartyId = (entry["first_party_id"] as? Number)?.toInt() ?: 0,
-                        firstPartyName = "",
-                        secondPartyId = (entry["second_party_id"] as? Number)?.toInt() ?: 0,
-                        secondPartyName = "",
-                        taxAmount = (entry["tax"] as? Number)?.toDouble(),
-                        isCorp = isCorp,
-                        characterId = if (isCorp) null else characterId,
-                        corporationId = corporationId,
-                        divisionId = if (isCorp) (entry["division"] as? Number)?.toInt() else null,
-                    )
-                } catch (e: Exception) {
-                    // skip duplicates or bad entries
-                }
-            }
-            journalCallback(WalletDao.getJournalEntries(characterId = characterId, corporationId = corporationId))
-        } catch (e: Exception) {
-            println("Error fetching journal: ${e.message}")
-        }
-
-        try {
-            val txList =
-                if (isCorp) {
-                    EsiClient.getCorporationTransactions(corporationId, actingCharId)
-                } else {
-                    EsiClient.getCharacterTransactions(characterId!!)
-                }
-
-            // Batch-resolve names before inserting
-            val typeIds = txList.mapNotNull { (it["type_id"] as? Number)?.toInt() }.toSet()
-            val typeNames = typeIds.associateWith { id -> StaticDataDao.getTypeName(id) ?: "" }
-
-            val locationIds = txList.mapNotNull { (it["location_id"] as? Number)?.toLong() }.toSet()
-            val locationNames = locationIds.associateWith { id -> StaticDataDao.getStationById(id)?.name ?: "" }
-
-            val clientIds = txList.mapNotNull { (it["client_id"] as? Number)?.toInt() }.filter { it > 0 }.toSet()
-            val knownClientNames = WalletDao.getKnownClientNames(clientIds)
-            val missingClientIds = clientIds - knownClientNames.keys
-            val freshClientNames = if (missingClientIds.isNotEmpty()) EsiClient.resolveNames(missingClientIds.toList()) else emptyMap()
-            val clientNames = knownClientNames + freshClientNames
-
-            txList.forEach { tx ->
-                val typeId = (tx["type_id"] as? Number)?.toInt() ?: 0
-                val locationId = (tx["location_id"] as? Number)?.toLong() ?: 0L
-                val clientId = (tx["client_id"] as? Number)?.toInt() ?: 0
-                val unitPrice = (tx["unit_price"] as? Number)?.toDouble() ?: 0.0
-                val quantity = (tx["quantity"] as? Number)?.toInt() ?: 0
-                try {
-                    WalletDao.insertTransaction(
-                        transactionId = (tx["transaction_id"] as? Number)?.toLong() ?: 0,
-                        date = tx["date"] as? String ?: "",
-                        typeId = typeId,
-                        typeName = typeNames[typeId] ?: "",
-                        quantity = quantity,
-                        unitPrice = unitPrice,
-                        total = unitPrice * quantity,
-                        isBuy = (tx["is_buy"] as? Boolean) ?: false,
-                        clientId = clientId,
-                        clientName = clientNames[clientId] ?: "",
-                        locationId = locationId,
-                        locationName = locationNames[locationId] ?: "",
-                        isCorp = isCorp,
-                        characterId = if (isCorp) null else characterId,
-                        corporationId = corporationId,
-                    )
-                } catch (_: Exception) {
-                }
-            }
-            transactionsCallback(
-                resolveAllNames(WalletDao.getTransactions(characterId = characterId, corporationId = corporationId, limit = -1)),
-            )
-        } catch (e: Exception) {
-            println("Error fetching transactions: ${e.message}")
-        }
+        // The shared sync (also bumps WalletSyncService.synced, so the Dashboard re-reads the DB).
+        if (isCorp) WalletSyncService.syncCorporation(corporationId, actingCharId) else WalletSyncService.syncCharacter(characterId!!)
+        journalCallback(WalletDao.getJournalEntries(characterId = characterId, corporationId = corporationId))
+        transactionsCallback(
+            resolveAllNames(WalletDao.getTransactions(characterId = characterId, corporationId = corporationId, limit = -1)),
+        )
 
         pnlCallback(WalletDao.getTradingPnlBreakdown(characterId = characterId, corporationId = corporationId))
 
@@ -934,9 +886,15 @@ private suspend fun loadWalletData(
 
         val expiry =
             if (isCorp) {
-                val txExpiry = EsiClient.getEndpointExpiry("/corporations/$corporationId/wallets/1/transactions/")
-                val journalExpiry = EsiClient.getEndpointExpiry("/corporations/$corporationId/wallets/1/journal/")
-                listOfNotNull(txExpiry, journalExpiry).maxOrNull()
+                // Every division is fetched, so the refresh opens once the last of them expires.
+                (1..7)
+                    .flatMap { d ->
+                        listOf(
+                            EsiClient.getEndpointExpiry("/corporations/$corporationId/wallets/$d/transactions/"),
+                            EsiClient.getEndpointExpiry("/corporations/$corporationId/wallets/$d/journal/"),
+                        )
+                    }.filterNotNull()
+                    .maxOrNull()
             } else {
                 val txExpiry = EsiClient.getEndpointExpiry("/characters/$characterId/wallet/transactions/")
                 val journalExpiry = EsiClient.getEndpointExpiry("/characters/$characterId/wallet/journal/")
