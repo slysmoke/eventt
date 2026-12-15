@@ -295,6 +295,54 @@ class EsiClientTest {
         server.requestCount shouldBe 1
     }
 
+    private fun tripOffline() {
+        repeat(EsiStatusService.TRIP_AFTER) {
+            server.enqueue(MockResponse().setResponseCode(504))
+            runCatching { EsiClient.getRaw("/test-trip-offline/") }
+        }
+        EsiStatusService.serverOffline.value shouldBe true
+    }
+
+    private fun cacheStale(
+        endpoint: String,
+        page: Int?,
+        body: String,
+    ) = EsiCacheManager.save(
+        endpoint,
+        buildMap {
+            put("datasource", "tranquility")
+            page?.let { put("page", it.toString()) }
+        },
+        data = body,
+        expiresAtMs = System.currentTimeMillis() - 1_000,
+    )
+
+    @Test
+    fun `offline with only stale per-page caches returns every cached page instead of failing`() {
+        every { SsoAuthManager.ensureTokenFresh(99) } returns "token-99"
+        cacheStale("/characters/99/orders/", 1, """[{"order_id":1}]""")
+        cacheStale("/characters/99/orders/", 2, """[{"order_id":2}]""")
+        tripOffline()
+
+        val orders = EsiClient.getCharacterOrders(99)
+
+        orders.map { (it["order_id"] as Number).toInt() } shouldContainExactlyInAnyOrder listOf(1, 2)
+    }
+
+    @Test
+    fun `a stale page 1 serves the merged snapshot, not a leftover page from an older, longer list`() {
+        every { SsoAuthManager.ensureTokenFresh(99) } returns "token-99"
+        cacheStale("/characters/99/orders/", null, """[{"order_id":1},{"order_id":2}]""") // last full fetch: 2 pages
+        cacheStale("/characters/99/orders/", 1, """[{"order_id":1}]""")
+        cacheStale("/characters/99/orders/", 2, """[{"order_id":2}]""")
+        cacheStale("/characters/99/orders/", 3, """[{"order_id":3}]""") // from an earlier 3-page fetch
+        tripOffline()
+
+        val orders = EsiClient.getCharacterOrders(99)
+
+        orders.map { (it["order_id"] as Number).toInt() } shouldContainExactlyInAnyOrder listOf(1, 2)
+    }
+
     private val sampleFitting =
         EsiClient.FittingRequestDto(
             name = "Split 1 - 1.00B ISK",

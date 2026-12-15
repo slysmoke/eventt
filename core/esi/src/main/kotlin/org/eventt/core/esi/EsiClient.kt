@@ -90,19 +90,35 @@ object EsiClient {
         var serverExpiry = 0L
         var firstPageLastModified: String? = null
         var loggedMidPaginationChange = false
+        // Every page so far came from the stale-cache fallback (offline/degraded/failed request).
+        var allStale = true
+        var partial = false
         var page = 1
 
         while (true) {
             val (body, metadata) =
-                if (characterId != null) {
-                    // No token on a later page must not end the loop quietly: the partial list would be
-                    // saved below as the full merged result and served FRESH until it expires.
-                    val token =
-                        SsoAuthManager.ensureTokenFresh(characterId)
-                            ?: if (page == 1) break else throw IOException("Could not refresh access token for character $characterId")
-                    getRaw(endpoint, params, token, page, characterId)
-                } else {
-                    getRaw(endpoint, params, null, page)
+                try {
+                    if (characterId != null) {
+                        // No token on a later page must not end the loop quietly: the partial list would be
+                        // saved below as the full merged result and served FRESH until it expires.
+                        val token =
+                            SsoAuthManager.ensureTokenFresh(characterId)
+                                ?: if (page == 1) break else throw IOException("Could not refresh access token for character $characterId")
+                        getRaw(endpoint, params, token, page, characterId)
+                    } else {
+                        getRaw(endpoint, params, null, page)
+                    }
+                } catch (e: EsiOfflineException) {
+                    // Outage with no merged snapshot: the page past the last cached one isn't cached, so it
+                    // throws -- keep the stale pages collected so far instead of failing the whole list.
+                    // ponytail: probes one page past the real end since cached pages don't keep X-Pages.
+                    if (page == 1 || !allStale) throw e
+                    partial = true
+                    break
+                } catch (e: EsiDegradedException) {
+                    if (page == 1 || !allStale) throw e
+                    partial = true
+                    break
                 }
             val list = body.parseToListOfMaps()
             allResults.addAll(list)
@@ -144,6 +160,14 @@ object EsiClient {
                     metadata.expires
                 }
             if (pageExpiry > serverExpiry) serverExpiry = pageExpiry
+            allStale = allStale && fromCache && pageExpiry <= System.currentTimeMillis()
+            // Page 1 came from the stale fallback: the merged entry is a complete, consistent snapshot of
+            // the last full fetch, while walking stale per-page entries can't tell where the list ends
+            // (cached pages carry no X-Pages) and may glue on a leftover page from a longer, older list.
+            if (page == 1 && allStale && mergedCache.data != null) {
+                RequestQueueManager.recordCacheHit(endpoint, "$endpoint (stale merged)")
+                return mergedCache.data!!.parseToListOfMaps()
+            }
             if (list.isEmpty() || (!fromCache && metadata.totalPages <= page)) break
             page++
         }
@@ -153,7 +177,8 @@ object EsiClient {
         // Cache even an empty result as long as we got a real server response (serverExpiry > 0),
         // otherwise endpoints that legitimately return zero items (e.g. no open orders) never get
         // an expiry recorded and refresh-cooldown timers never show.
-        if (allResults.isNotEmpty() || serverExpiry > 0) {
+        // A partial (outage-cut) or all-stale list must not overwrite the merged snapshot as if it were fresh.
+        if (!partial && !allStale && (allResults.isNotEmpty() || serverExpiry > 0)) {
             val merged =
                 buildJsonArray {
                     rawBodies.forEach { body ->
