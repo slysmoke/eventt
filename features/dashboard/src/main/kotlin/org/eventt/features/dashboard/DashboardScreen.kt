@@ -19,8 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -100,6 +102,9 @@ fun DashboardScreen(
     ) {
         scope.launch(Dispatchers.IO) { StaticDataDao.setSetting(key, value) }
     }
+    // The load below waits for this: started on the defaults, a saved "Combine all" would first run
+    // a wasted single-character sync and load, then get cancelled mid-way.
+    var settingsLoaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             combined = StaticDataDao.getSetting(COMBINE_ALL_SETTING) == "true"
@@ -107,6 +112,7 @@ fun DashboardScreen(
             stacked = StaticDataDao.getSetting(STACKED_SETTING) == "true"
             StaticDataDao.getSetting(TAB_SETTING)?.let { s -> Tab.entries.find { it.name == s } }?.let { tab = it }
         }
+        settingsLoaded = true
     }
 
     var snap by remember { mutableStateOf<Snapshot?>(null) }
@@ -118,6 +124,9 @@ fun DashboardScreen(
     // sync effect below re-runs and gives ESI another try — otherwise corpGuarded would just
     // keep skipping the call it already knows is denied.
     var retryNonce by remember { mutableStateOf(0) }
+    // Which scope `snap` belongs to, and which load run is the latest -- see the load effect.
+    var shownScope by remember { mutableStateOf<Any?>(null) }
+    var latestRun by remember { mutableStateOf(0) }
 
     // Re-runs the sync below while the screen is open: on a timer, and whenever a background sync
     // (startup wallet sync, MarketWatchService, LeaderboardPublisher) lands new data in the DB.
@@ -136,9 +145,9 @@ fun DashboardScreen(
         }
     }
 
-    LaunchedEffect(context, refreshTrigger, combined, retryNonce, tick) {
-        if (context == null) return@LaunchedEffect
-        isLoading = true
+    // One load of the current scope. Cancelled when the scope changes; blocking DB/ESI work can't
+    // notice that, so every state write checks ensureActive() first and a cancelled run writes nothing.
+    suspend fun loadDashboard(run: Int) {
         withContext(Dispatchers.IO) {
             val qChar = if (combined) null else charId
             val qCorp = if (combined) null else corpId
@@ -151,22 +160,26 @@ fun DashboardScreen(
 
             fun load(walletNow: Double?) = loadSnapshot(qChar, qCorp, scopeKey, actingCharId, walletNow)
 
-            try {
-                snap = load(null)
-            } catch (e: Exception) {
-                AppLog.warn("Dashboard", e)
+            fun show(walletNow: Double?) {
+                try {
+                    val loaded = load(walletNow)
+                    ensureActive()
+                    snap = loaded
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.warn("Dashboard", e)
+                }
             }
+
+            show(null)
 
             val acting = actingCharId
             if (combined) {
                 // Every character's and tracked corp's journal + transactions; without this the
                 // combined view only ever saw the startup sync (or LeaderboardPublisher's, if on).
                 WalletSyncService.syncAll()
-                try {
-                    snap = load(null)
-                } catch (e: Exception) {
-                    AppLog.warn("Dashboard", e)
-                }
+                show(null)
             } else if (acting != null) {
                 // Journal + transactions + the active order book, the same per-context syncs the
                 // Wallet and Orders screens run, then reload with the live wallet balance on top.
@@ -195,17 +208,37 @@ fun DashboardScreen(
                         ActiveOrdersSyncService.syncCharacter(acting)
                     }
                 }.onFailure { AppLog.warn("Dashboard", "orders ESI", it) }
-                try {
-                    snap = load(live)
-                } catch (e: Exception) {
-                    AppLog.warn("Dashboard", e)
-                }
+                show(live)
             }
+            ensureActive()
             deniedCorpFeatures = if (acting != null && corpId != null) CharacterDao.getDeniedCorpFeatures(acting) else emptySet()
-            isLoading = false
-            snap?.let { prices = jitaSellPrices(it.fifo.inventory.keys) }
+            if (latestRun == run) isLoading = false
+            val shown = snap ?: return@withContext
+            val p = jitaSellPrices(shown.fifo.inventory.keys)
+            ensureActive()
+            prices = p
         }
-        isLoading = false
+    }
+
+    LaunchedEffect(context, refreshTrigger, combined, retryNonce, tick, settingsLoaded) {
+        if (context == null || !settingsLoaded) return@LaunchedEffect
+        val run = ++latestRun
+        // A new character/corp or Combine all toggle: the previous scope's numbers must not stay up
+        // under the new header while this one loads. A timer/sync reload keeps them (no flicker).
+        val scopeNow = context to combined
+        if (shownScope != scopeNow) {
+            snap = null
+            prices = emptyMap()
+            deniedCorpFeatures = emptySet()
+            shownScope = scopeNow
+        }
+        isLoading = true
+        try {
+            loadDashboard(run)
+        } finally {
+            // A cancelled older run finishing late must not hide the newer run's spinner.
+            if (latestRun == run) isLoading = false
+        }
     }
 
     if (context == null) {

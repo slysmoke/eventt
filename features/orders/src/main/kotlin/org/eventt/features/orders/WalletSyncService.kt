@@ -1,5 +1,8 @@
 package org.eventt.features.orders
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.eventt.core.database.CharacterDao
 import org.eventt.core.database.CorporationDao
@@ -31,9 +34,14 @@ object WalletSyncService {
     /** Every local character, then one acting character per *tracked* corp (see CorporationDao.track). */
     suspend fun syncAll() {
         val characters = CharacterDao.getAll()
-        characters.forEach { char -> runCatching { syncCharacter(char.id) } }
+        // runCatching would also swallow a cancellation and keep syncing for a screen that's gone.
+        characters.forEach { char ->
+            runCatching { syncCharacter(char.id) }
+            currentCoroutineContext().ensureActive()
+        }
         CorporationDao.actingPairsForTracked(characters).forEach { (corpId, actingId) ->
             runCatching { syncCorporation(corpId, actingId) }
+            currentCoroutineContext().ensureActive()
         }
     }
 
@@ -74,6 +82,8 @@ object WalletSyncService {
                     )
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.warn("WalletSync", "journal ESI", e)
         }
@@ -124,6 +134,8 @@ object WalletSyncService {
                     )
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.warn("WalletSync", "transactions ESI", e)
         }
