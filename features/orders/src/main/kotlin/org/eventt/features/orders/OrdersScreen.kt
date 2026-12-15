@@ -1216,7 +1216,9 @@ fun OrdersScreen(context: ViewContext?) {
                             } else {
                                 InventoryTable(
                                     inventory,
-                                    sellOrders,
+                                    // Unfiltered by issuer: FIFO inventory is corp-wide, so units another member has
+                                    // listed must count as listed, or Check assets reports them missing.
+                                    orders.filter { !it.isBuyOrder },
                                     fifoResult,
                                     inventoryMarketPrices,
                                     characterId = charId,
