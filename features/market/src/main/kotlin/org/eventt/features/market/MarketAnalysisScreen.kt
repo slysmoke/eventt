@@ -161,7 +161,7 @@ internal fun sortStation(
             StationSortCol.NET_PROFIT -> compareBy { it.netProfit }
             StationSortCol.VOLUME -> compareBy { effVol(it) }
             StationSortCol.DAILY_PROFIT -> compareBy { it.netProfit * effVol(it) }
-            StationSortCol.TREND_7D -> compareBy { if (it.priceChange7d.isNaN()) Double.MIN_VALUE else it.priceChange7d }
+            StationSortCol.TREND_7D -> compareBy { if (it.priceChange7d.isNaN()) Double.NEGATIVE_INFINITY else it.priceChange7d }
         }
     return if (asc) list.sortedWith(cmp) else list.sortedWith(cmp.reversed())
 }
@@ -268,7 +268,7 @@ internal fun sortRegion(
             RegionSortCol.SHIPPING -> compareBy { it.shippingCostPerUnit }
             RegionSortCol.NET_PROFIT -> compareBy { it.netProfit }
             RegionSortCol.VOLUME -> compareBy { effVol(it) }
-            RegionSortCol.TREND_7D -> compareBy { if (it.priceChange7d.isNaN()) Double.MIN_VALUE else it.priceChange7d }
+            RegionSortCol.TREND_7D -> compareBy { if (it.priceChange7d.isNaN()) Double.NEGATIVE_INFINITY else it.priceChange7d }
             RegionSortCol.NET_VOL -> compareBy { regionDailyProfit(it, tradeType, volCapEnabled, volCapPct) }
             RegionSortCol.QTY_TO_BUY -> compareBy { finalVol(it) }
         }

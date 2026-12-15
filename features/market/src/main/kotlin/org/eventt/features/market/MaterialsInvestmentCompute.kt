@@ -211,7 +211,7 @@ internal fun sortMaterials(
             }
 
             MaterialSortCol.TREND -> {
-                compareBy { if (it.candidate.trendPct.isNaN()) Double.MIN_VALUE else it.candidate.trendPct }
+                compareBy { if (it.candidate.trendPct.isNaN()) Double.NEGATIVE_INFINITY else it.candidate.trendPct }
             }
 
             MaterialSortCol.VOLATILITY -> {
