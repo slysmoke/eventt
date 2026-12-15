@@ -62,8 +62,9 @@ internal fun Map<String, Any?>.toEntry() =
         balance = (this["balance"] as? Number)?.toDouble() ?: 0.0,
     )
 
-// Journal ref types that are the cost of trading rather than trading itself.
-internal fun isFee(refType: String) = refType.endsWith("_tax") || refType.contains("brokers_fee")
+// Journal ref types that are the cost of trading rather than trading itself -- the same set as
+// WalletDao.getTradingPnlBreakdown. PI/industry/reprocessing taxes aren't trading costs.
+internal fun isFee(refType: String) = refType == "transaction_tax" || refType == "brokers_fee"
 
 /** Days back from today for the period switch; null = everything. */
 internal enum class Period(

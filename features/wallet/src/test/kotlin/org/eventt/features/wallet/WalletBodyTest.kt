@@ -87,7 +87,10 @@ class WalletBodyTest {
         byClient(txs).first().let { (it.label to it.bought) shouldBe ("Some Trader" to 1100.0) }
         byRefType(journal).first().refType shouldBe "market_transaction"
         isFee("transaction_tax") shouldBe true
-        isFee("contract_brokers_fee_corp") shouldBe true
+        isFee("brokers_fee") shouldBe true
+        // Same set as the P&L tab: contract fees and PI/industry taxes aren't market trading costs.
+        isFee("contract_brokers_fee_corp") shouldBe false
+        isFee("planetary_export_tax") shouldBe false
         isFee("market_escrow") shouldBe false
     }
 
