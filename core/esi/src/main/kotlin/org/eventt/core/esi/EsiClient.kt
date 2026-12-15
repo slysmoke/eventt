@@ -95,7 +95,11 @@ object EsiClient {
         while (true) {
             val (body, metadata) =
                 if (characterId != null) {
-                    val token = SsoAuthManager.ensureTokenFresh(characterId) ?: break
+                    // No token on a later page must not end the loop quietly: the partial list would be
+                    // saved below as the full merged result and served FRESH until it expires.
+                    val token =
+                        SsoAuthManager.ensureTokenFresh(characterId)
+                            ?: if (page == 1) break else throw IOException("Could not refresh access token for character $characterId")
                     getRaw(endpoint, params, token, page, characterId)
                 } else {
                     getRaw(endpoint, params, null, page)
@@ -242,9 +246,8 @@ object EsiClient {
             if (response.code == 401 && characterId != null) {
                 response.close()
                 currentToken = SsoAuthManager.ensureTokenFresh(characterId)
-                if (currentToken != null) {
-                    response = client.newCall(buildRequest(includeConditional = false)).execute()
-                }
+                    ?: throw IOException("HTTP 401 and the access token for character $characterId could not be refreshed")
+                response = client.newCall(buildRequest(includeConditional = false)).execute()
             }
 
             if (EsiStatusService.isServerUnavailableCode(response.code)) {
@@ -274,7 +277,7 @@ object EsiClient {
                         expires = newExpiry,
                         etag = newEtag,
                         lastModified = newLastModified,
-                        totalPages = response.header("X-Pages")?.toIntOrNull() ?: 1,
+                        totalPages = xPages,
                     )
             }
 
@@ -366,19 +369,6 @@ object EsiClient {
                 System.currentTimeMillis() + 5 * 60 * 1000L
             }
         }
-    }
-
-    /**
-     * Make a GET request and decode as a specific type.
-     */
-    inline fun <reified T> get(
-        endpoint: String,
-        params: Map<String, String> = emptyMap(),
-        accessToken: String? = null,
-        page: Int? = null,
-    ): T {
-        val (body, _) = getRaw(endpoint, params, accessToken, page)
-        return json.decodeFromString<T>(body)
     }
 
     // ─── ESI Endpoint Helpers ─────────────────────────────────────────────
