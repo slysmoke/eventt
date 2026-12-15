@@ -46,8 +46,17 @@ object WalletDao {
             if (!isCorp && isAlreadyCorpOwned("transactions", "transaction_id", transactionId)) return@transaction
             prepareStatement(
                 """
-                INSERT OR REPLACE INTO transactions (transaction_id, date, type_id, type_name, quantity, unit_price, total, is_buy, client_id, client_name, location_id, location_name, is_corp, character_id, corporation_id)
+                INSERT INTO transactions (transaction_id, date, type_id, type_name, quantity, unit_price, total, is_buy, client_id, client_name, location_id, location_name, is_corp, character_id, corporation_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(transaction_id) DO UPDATE SET
+                    date = excluded.date, type_id = excluded.type_id, type_name = excluded.type_name,
+                    quantity = excluded.quantity, unit_price = excluded.unit_price, total = excluded.total,
+                    is_buy = excluded.is_buy, client_id = excluded.client_id,
+                    -- Callers that skip name resolution (the Orders refresh) pass '' -- keep a name already resolved.
+                    client_name = COALESCE(NULLIF(excluded.client_name, ''), transactions.client_name),
+                    location_id = excluded.location_id,
+                    location_name = COALESCE(NULLIF(excluded.location_name, ''), transactions.location_name),
+                    is_corp = excluded.is_corp, character_id = excluded.character_id, corporation_id = excluded.corporation_id
                 """.trimIndent(),
             ).use { stmt ->
                 stmt.setLong(1, transactionId)

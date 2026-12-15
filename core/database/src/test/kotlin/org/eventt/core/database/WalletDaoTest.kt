@@ -101,6 +101,18 @@ class WalletDaoTest {
     }
 
     @Test
+    fun `re-inserting a transaction with an empty client name keeps the resolved one`() {
+        insertTx(1, "2024-01-01", isBuy = false, total = 100.0)
+        WalletDao.updateTransactionNames(1, clientName = "Some Trader")
+
+        insertTx(1, "2024-01-01", isBuy = false, total = 200.0) // e.g. the Orders refresh, clientName = ""
+
+        val row = WalletDao.getTransactions(characterId = 1).single()
+        row["client_name"] shouldBe "Some Trader"
+        row["total"] shouldBe 200.0
+    }
+
+    @Test
     fun `getTransactions respects limit and offset`() {
         insertTx(1, "2024-01-01", isBuy = false, total = 100.0)
         insertTx(2, "2024-01-02", isBuy = false, total = 200.0)
