@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.eventt.dashboard.generated.resources.*
 import org.eventt.ui.common.AXIS_COLOR
 import org.eventt.ui.common.Mono
@@ -101,6 +103,7 @@ private data class View(
 }
 
 private const val MIN_VIEW_DAYS = 5f
+private const val DOUBLE_CLICK_MS = 350L
 
 /**
  * Net worth over time (wallet + escrow + items, or stock at cost before items were recorded) above realized P&L — daily bars plus the
@@ -118,11 +121,16 @@ internal fun NetWorthChart(
     onDayClick: (String) -> Unit = {},
 ) {
     val n = days.size
-    var view by remember(days, range) { mutableStateOf(View.preset(n, range.days.coerceAtLeast(MIN_VIEW_DAYS.toInt()).coerceAtMost(n))) }
+    // Keyed on the day count, not the list: every reload (5-min timer, background sync) builds a new
+    // list with today's live values, and keying on it threw away the user's zoom and pan each time.
+    var view by remember(n, range) { mutableStateOf(View.preset(n, range.days.coerceAtLeast(MIN_VIEW_DAYS.toInt()).coerceAtMost(n))) }
     var hoverX by remember { mutableStateOf<Float?>(null) }
     var dragX by remember { mutableStateOf<Float?>(null) }
     var pressX by remember { mutableStateOf<Float?>(null) }
     var lastPress by remember { mutableStateOf(0L) }
+    // The second press of a double-click resets the zoom; its release must not also count as a day click.
+    var doubleClicked by remember { mutableStateOf(false) }
+    val clickScope = rememberCoroutineScope()
     var canvasWidth by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     val tm = rememberTextMeasurer()
@@ -175,7 +183,8 @@ internal fun NetWorthChart(
                     hoverX = x
                 }.onPointerEvent(PointerEventType.Press) {
                     val now = System.currentTimeMillis()
-                    if (now - lastPress < 350) view = View.preset(n, range.days.coerceAtLeast(MIN_VIEW_DAYS.toInt()).coerceAtMost(n))
+                    doubleClicked = now - lastPress < DOUBLE_CLICK_MS
+                    if (doubleClicked) view = View.preset(n, range.days.coerceAtLeast(MIN_VIEW_DAYS.toInt()).coerceAtMost(n))
                     lastPress = now
                     dragX =
                         it.changes
@@ -189,8 +198,14 @@ internal fun NetWorthChart(
                             .first()
                             .position.x
                     // From the release point itself: hoverIndex is only as fresh as the last frame.
-                    if (px != null && kotlin.math.abs(x - px) < 4f && plotWidth() > 0 && n >= 2) {
-                        onDayClick(days[(view.start + anchorOf(x) * view.span).roundToInt().coerceIn(0, n - 1)].day)
+                    if (px != null && !doubleClicked && kotlin.math.abs(x - px) < 4f && plotWidth() > 0 && n >= 2) {
+                        val day = days[(view.start + anchorOf(x) * view.span).roundToInt().coerceIn(0, n - 1)].day
+                        val pressedAt = lastPress
+                        // Wait out the double-click window: a second press means "reset zoom", not this day.
+                        clickScope.launch {
+                            delay(DOUBLE_CLICK_MS)
+                            if (lastPress == pressedAt) onDayClick(day)
+                        }
                     }
                     dragX = null
                     pressX = null

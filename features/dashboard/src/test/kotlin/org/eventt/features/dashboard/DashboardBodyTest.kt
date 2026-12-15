@@ -171,6 +171,8 @@ class DashboardBodyTest {
 
             // A plain click inside the chart jumps to Trades, filtered to the clicked day.
             onRoot().performMouseInput { click(Offset(300f, 250f)) }
+            // The day click fires after the double-click window, so a double-click can reset the zoom instead.
+            mainClock.advanceTimeBy(400)
             waitForIdle()
             assertEquals(Tab.TRADES, tab)
             onNodeWithText("Day ", substring = true, useUnmergedTree = true).assertExists()
