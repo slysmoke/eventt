@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.eventt.core.database.ActiveOrderDao
@@ -48,6 +49,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 
 private sealed class TreeNode {
     data class GroupNode(
@@ -78,6 +80,10 @@ fun MarketBrowserScreen() {
     // null = closed; NaN = opened from the header (no price picked); a number = prefilled from a book row.
     var alertPrice by remember { mutableStateOf<Double?>(null) }
 
+    // The previous item's load is cancelled on a new pick, so a slow response can't land under the new item's name.
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
+
     fun open(
         type: StaticTypeModel,
         h: Hub = hub,
@@ -85,7 +91,16 @@ fun MarketBrowserScreen() {
         selectedType = type
         orderBook = emptyList<MarketOrder>() to emptyList()
         history = emptyList()
-        scope.launch { loadMarketData(h.regionId, type.typeId, ordersCallback = { orderBook = it }, historyCallback = { history = it }) }
+        loadJob?.cancel()
+        loadJob =
+            scope.launch {
+                loadMarketData(
+                    h.regionId,
+                    type.typeId,
+                    ordersCallback = { orderBook = it },
+                    historyCallback = { history = it },
+                )
+            }
     }
 
     // Deep link from another tab (e.g. Orders' "view price" button) — preselect the requested
@@ -132,8 +147,12 @@ fun MarketBrowserScreen() {
                     searchQuery,
                     { query ->
                         searchQuery = query
+                        searchJob?.cancel()
                         if (query.length >= 2) {
-                            scope.launch(Dispatchers.IO) { searchResults = StaticDataDao.searchMarketTypes(query, limit = 50) }
+                            searchJob =
+                                scope.launch {
+                                    searchResults = withContext(Dispatchers.IO) { StaticDataDao.searchMarketTypes(query, limit = 50) }
+                                }
                         } else {
                             searchResults = emptyList()
                         }
@@ -585,15 +604,17 @@ private suspend fun loadMarketData(
     historyCallback: (List<MarketHistoryModel>) -> Unit,
 ) {
     val effectiveRegionId = if (typeId == PLEX_TYPE_ID) PLEX_MARKET_REGION_ID else regionId
+    // Network and DB work on IO; the callbacks run back on the caller's (UI) thread. A cancelled load
+    // stops at the next withContext, before its callback.
     // Load history from cache first
-    val cachedHistory = MarketDao.getHistory(typeId, effectiveRegionId)
+    val cachedHistory = withContext(Dispatchers.IO) { MarketDao.getHistory(typeId, effectiveRegionId) }
     if (cachedHistory.isNotEmpty()) {
         historyCallback(cachedHistory)
     }
 
     // Load orders
     try {
-        val rawOrders = EsiClient.getMarketRegionOrders(effectiveRegionId, typeId = typeId)
+        val rawOrders = withContext(Dispatchers.IO) { EsiClient.getMarketRegionOrders(effectiveRegionId, typeId = typeId) }
 
         val locationIds = rawOrders.mapNotNull { (it["location_id"] as? Number)?.toLong() }.toSet()
         val locationNames = resolveLocationNames(locationIds)
@@ -630,15 +651,16 @@ private suspend fun loadMarketData(
                 .sortedByDescending { (it["price"] as? Number)?.toDouble() ?: 0.0 }
                 .mapNotNull { parseOrder(it, true) }
         ordersCallback(sellOrders to buyOrders)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         println("[Market] Error loading orders: ${e.message}")
     }
 
     // Fetch and save history
     try {
-        val rawHistory = EsiClient.getMarketRegionHistory(effectiveRegionId, typeId)
         val models =
-            rawHistory.mapNotNull { raw ->
+            withContext(Dispatchers.IO) { EsiClient.getMarketRegionHistory(effectiveRegionId, typeId) }.mapNotNull { raw ->
                 val date = raw["date"] as? String ?: return@mapNotNull null
                 val avg = (raw["average"] as? Number)?.toDouble() ?: 0.0
                 MarketHistoryModel(
@@ -652,8 +674,10 @@ private suspend fun loadMarketData(
                     lowest = (raw["lowest"] as? Number)?.toDouble() ?: 0.0,
                 )
             }
-        models.forEach { MarketDao.insertHistory(it) }
+        withContext(Dispatchers.IO) { MarketDao.insertHistoryBatch(models) }
         historyCallback(models)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         println("[Market] Error loading history: ${e.message}")
     }

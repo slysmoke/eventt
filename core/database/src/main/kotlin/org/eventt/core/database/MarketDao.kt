@@ -5,27 +5,6 @@ import org.eventt.core.model.MarketHistoryModel
 object MarketDao {
     // ─── Market History ──────────────────────────────────────────────────
 
-    fun insertHistory(entry: MarketHistoryModel) {
-        DatabaseManager.transaction {
-            prepareStatement(
-                """
-                INSERT OR REPLACE INTO market_history (type_id, region_id, date, average, volume, order_count, highest, lowest)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """.trimIndent(),
-            ).use { stmt ->
-                stmt.setInt(1, entry.typeId)
-                stmt.setInt(2, entry.regionId)
-                stmt.setString(3, entry.date)
-                stmt.setDouble(4, entry.average)
-                stmt.setLong(5, entry.volume)
-                stmt.setLong(6, entry.orderCount)
-                stmt.setDouble(7, entry.highest)
-                stmt.setDouble(8, entry.lowest)
-                stmt.executeUpdate()
-            }
-        }
-    }
-
     fun insertHistoryBatch(
         entries: List<MarketHistoryModel>,
         source: String = "esi",
