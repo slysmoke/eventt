@@ -39,8 +39,12 @@ subprojects {
         val buildDir = layout.buildDirectory.get().asFile.path
         val vendoredIcons = VENDORED_ICONS
         filter {
-            exclude { entry -> entry.file.path.contains(buildDir) }
-            exclude { entry -> entry.file.path.contains(vendoredIcons) }
+            // Invariant separators: File.path gives backslashes on Windows, so a slash-based
+            // substring match would never exclude the vendored icons there.
+            exclude { entry ->
+                val p = entry.file.invariantSeparatorsPath
+                p.contains(buildDir.replace('\\', '/')) || p.contains(vendoredIcons)
+            }
         }
     }
 

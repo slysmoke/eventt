@@ -22,14 +22,33 @@ data class PendingOrder(
     val regionId: Int,
     val ownPrice: Double,
     val bestCompetingPrice: Double?,
+    // Best buy reaching the order's station — the SellGuard clamps sells against it.
+    val bestBuyPrice: Double? = null,
+    // Same-station competitor sells sorted ascending — the IGNORE mode skips the ones inside the buy zone.
+    val stationSells: List<Double> = emptyList(),
     val isBeaten: Boolean,
 ) {
     // Price to paste into the EVE modify-order dialog to beat the competition by [UndercutTicks] steps.
+    // Buys outbid safely upward; sells go through [guardedSellPrice] so the result can't land on the buy order.
     val priceToSet: Double get() =
-        when {
-            isBeaten && bestCompetingPrice != null -> beatPrice(bestCompetingPrice, isBuyOrder)
-            else -> ownPrice
+        if (isBuyOrder) {
+            if (isBeaten && bestCompetingPrice != null) beatPrice(bestCompetingPrice, true) else ownPrice
+        } else {
+            guardedSellPrice(
+                ownPrice = ownPrice,
+                undercutTarget = bestCompetingPrice.takeIf { isBeaten },
+                bestBuy = bestBuyPrice,
+                stationSells = stationSells,
+                undercutTicks = UndercutTicks.count,
+                mode = SellGuard.mode,
+                ignoreTicks = SellGuard.ignoreTicks,
+            ) ?: ownPrice
         }
+
+    // Would the *unguarded* one-tick undercut of this sell land on the best buy order (instant buyout)?
+    // Drives the "no dangerous" cycle filter; always false for buys, which outbid safely upward.
+    val isDangerous: Boolean
+        get() = !isBuyOrder && dangerousSellPrice(ownPrice, bestCompetingPrice.takeIf { isBeaten }, bestBuyPrice, UndercutTicks.count)
 }
 
 /** [UndercutTicks.count] EVE price ticks past [best]: above a bid for a buy order, under an ask for a sell. */
@@ -86,6 +105,15 @@ object PendingOrdersQueue {
      */
     @Volatile var skipDuplicates: Boolean = false
 
+    /** When on, the hotkey skips sells whose unguarded beat price would land on the best buy order. */
+    @Volatile var excludeDangerous: Boolean = false
+
+    /** Switch the exclusion on and persist it — the sell guard turning on implies it. */
+    fun enableDangerousExclusion() {
+        excludeDangerous = true
+        scope.launch(Dispatchers.IO) { StaticDataDao.setSetting(EXCLUDE_DANGEROUS_SETTING, "true") }
+    }
+
     // One-shot override set by selecting a row in OrdersScreen: the next hotkey press acts on
     // this order (then the cycle continues from there) instead of wherever the cycle left off.
     @Volatile private var nextOrderId: Long? = null
@@ -105,7 +133,8 @@ object PendingOrdersQueue {
 
     private fun active(): List<PendingOrder> {
         val q = if (onlyBeaten) queue.filter { it.isBeaten } else queue
-        return if (skipDuplicates) q.distinctBy { listOf(it.charId, it.typeId, it.isBuyOrder, it.regionId) } else q
+        val r = if (excludeDangerous) q.filterNot { it.isDangerous } else q
+        return if (skipDuplicates) r.distinctBy { listOf(it.charId, it.typeId, it.isBuyOrder, it.regionId) } else r
     }
 
     // Index of the order the next hotkey press will act on: the one after the last-processed

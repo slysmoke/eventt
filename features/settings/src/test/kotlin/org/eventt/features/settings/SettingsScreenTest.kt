@@ -29,6 +29,8 @@ class SettingsScreenTest {
             listOf("General", "Trading", "Hotkeys & overlay", "P2P market", "Data sources").forEachIndexed { i, name ->
                 onNodeWithText(name).performClick()
                 waitForIdle()
+                // The sell guard card lives in Trading; the hotkey path reads the same SellGuard object.
+                if (name == "Trading") onNodeWithText("SELL PRICE GUARD").assertExists()
                 ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(out, "$i.png"))
             }
         }

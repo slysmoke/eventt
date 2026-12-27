@@ -9,13 +9,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import io.kotest.matchers.doubles.plusOrMinus
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import org.eventt.core.database.DatabaseManager
 import org.eventt.core.model.eveUndercutPrice
+import org.eventt.features.orders.SellGuardMode
 import org.eventt.ui.theme.DarkColorScheme
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.util.prefs.Preferences
 import javax.imageio.ImageIO
 
 @OptIn(ExperimentalTestApi::class)
@@ -56,6 +59,41 @@ class TradeCalcTest {
         avgTopPrice(book, cheapestFirst = true, depthPct = 5) shouldBe 1.0
         avgTopPrice(book, cheapestFirst = true, depthPct = 10) shouldBe 1.5
         avgTopPrice(book, cheapestFirst = false, depthPct = 10) shouldBe 19.5
+    }
+
+    @Test
+    fun `the sell box guards a book quote against the buy side but never a copied row`() {
+        val settings = CalcSettings(sellGuardMode = SellGuardMode.IGNORE)
+        val sellBook = listOf(100.0 to 5L, 101.5 to 9L)
+        val lookupSell = Quote(100.0, "Jita", PriceSource.LOOKUP, sellBook)
+        val lookupBuy = Quote(99.99, "Jita", PriceSource.LOOKUP, listOf(99.99 to 10L))
+        // The 99.9 undercut would land on the 99.99 buy: the 100.0 sell is inside the zone, so beat 101.5.
+        sellBeatPrice(lookupSell, lookupBuy, settings) should (101.4 plusOrMinus 1e-9)
+        // A manually copied row has no paired book: old behavior even with the guard on.
+        val clipSell = Quote(100.0, "", PriceSource.CLIPBOARD, listOf(100.0 to 5L))
+        val clipBuy = Quote(99.99, "", PriceSource.CLIPBOARD, listOf(99.99 to 10L))
+        sellBeatPrice(clipSell, clipBuy, settings) should (99.9 plusOrMinus 1e-9)
+        // No buy quote at all: nothing to guard against.
+        sellBeatPrice(lookupSell, null, settings) should (99.9 plusOrMinus 1e-9)
+        // Guard off: unchanged plain undercut even for a book pair.
+        sellBeatPrice(lookupSell, lookupBuy, CalcSettings()) should (99.9 plusOrMinus 1e-9)
+    }
+
+    @Test
+    fun `overlay sell guard settings round-trip through the prefs node`() {
+        val prefs = Preferences.userRoot().node("org/eve/trader/overlay")
+        try {
+            CalcSettings(sellGuardMode = SellGuardMode.IGNORE, sellGuardIgnoreTicks = 5).save(prefs)
+            val loaded = CalcSettings.load(prefs)
+            loaded.sellGuardMode shouldBe SellGuardMode.IGNORE
+            loaded.sellGuardIgnoreTicks shouldBe 5
+            // A corrupt stored mode falls back to the old behavior, not a crash.
+            prefs.put("sellGuardMode", "GARBAGE")
+            CalcSettings.load(prefs).sellGuardMode shouldBe SellGuardMode.OFF
+        } finally {
+            prefs.remove("sellGuardMode")
+            prefs.remove("sellGuardIgnoreTicks")
+        }
     }
 
     // Stands in for MarketLogBookRow — scopeRows only reads jumps.

@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":core:marketlogs"))
     implementation(project(":core:nostr"))
     implementation(project(":features:overlay")) // StreamOverlayServer, for the OBS overlay settings card
+    implementation(project(":features:orders")) // SellGuard, for the trading sell-price guard card
     implementation(project(":ui:theme"))
     implementation(project(":ui:common"))
     implementation(compose.desktop.currentOs)

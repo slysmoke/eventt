@@ -52,6 +52,13 @@
     <string name="brokers_fee_pct">Broker's Fee %</string>
     <string name="adv_broker_relations_lvl">Adv. Broker Relations Lvl</string>
     <string name="fees_total">Total: %1$s%</string>
+    <string name="sell_guard_title">Sell Price Guard</string>
+    <string name="sell_guard_desc">When the cheapest competing sell sits just above the best buy order, the usual one-tick undercut pastes a price that lands on that buy order and is bought out instantly. Pick how sell prices avoid it; Trade Calc has its own independent setting.</string>
+    <string name="sg_off_title">No guard (old behavior)</string>
+    <string name="sg_off_desc">Always undercut the cheapest competing sell, even if the price lands on the best buy order.</string>
+    <string name="sg_ignore_title">Ignore sells near the best buy</string>
+    <string name="sg_ignore_desc">Competing sells within N ticks of the best buy are skipped: the next sell above that zone is undercut instead, floored at the same line. Also turns on the "no dangerous" filter of the Ctrl+Z cycle.</string>
+    <string name="sell_guard_ticks_label">Ticks above best buy:</string>
     <string name="language">Language</string>
     <string name="language_restart">Restart the app to apply the new language.</string>
     <string name="global_hotkeys">Global Hotkeys</string>

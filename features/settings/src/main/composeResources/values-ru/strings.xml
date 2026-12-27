@@ -58,6 +58,13 @@
     <string name="brokers_fee_pct">Брокерская комиссия, %</string>
     <string name="adv_broker_relations_lvl">Ур. Advanced Broker Relations</string>
     <string name="fees_total">Итого: %1$s%</string>
+    <string name="sell_guard_title">Защита цены продажи</string>
+    <string name="sell_guard_desc">Когда самая дешёвая конкурентная продажа стоит всего на пару тиков над лучшим ордером на покупку, обычное перебивание вставляет цену, попадающую на этот ордер покупки, — и товар мгновенно выкупают. Выберите, как цена продажи этого избегает; у Trade Calc свои независимые настройки.</string>
+    <string name="sg_off_title">Без защиты (старое поведение)</string>
+    <string name="sg_off_desc">Всегда перебивать самую дешёвую конкурентную продажу, даже если цена попадает на лучший ордер на покупку.</string>
+    <string name="sg_ignore_title">Обход продаж у покупки</string>
+    <string name="sg_ignore_desc">Конкурентные продажи в пределах N тиков от лучшего ордера на покупку пропускаются: вместо них перебивается следующая продажа выше этой зоны, с границей не ниже самой зоны. Также автоматически включается фильтр перебора «без опасных».</string>
+    <string name="sell_guard_ticks_label">Тиков над лучшей покупкой:</string>
     <string name="language">Язык</string>
     <string name="language_restart">Перезапустите приложение, чтобы применить новый язык.</string>
     <string name="global_hotkeys">Глобальные горячие клавиши</string>

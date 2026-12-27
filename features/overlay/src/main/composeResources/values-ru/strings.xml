@@ -52,11 +52,11 @@
     <string name="tc_break_even_order">Безубыток: ордер на продажу</string>
     <string name="tc_break_even_instant">Безубыток: мгновенная продажа</string>
     <string name="tc_relist">Перевыставить (на тик ниже) / ед.</string>
-    <string name="tc_dump">Слить в лучший бай / ед.</string>
+    <string name="tc_dump">Слить в лучшую покупку / ед.</string>
     <string name="tc_relist_total">Перевыставить × %1$s</string>
     <string name="tc_dump_total">Слить × %1$s</string>
     <string name="tc_depth">Глубина</string>
-    <string name="tc_orders">ордеров: %1$s sell · %2$s buy</string>
+    <string name="tc_orders">ордеров: %1$s продажа · %2$s покупка</string>
     <string name="tip_auto_copy">После экспорта стакана или копирования названия предмета класть в буфер цену перебития этой стороны (на тик ниже лучшей продажи / выше лучшей покупки), чтобы сразу вставить в окно ордера. Для названия берётся стакан Jita 4-4, а не вашей станции. Включается только одна сторона.</string>
     <string name="tc_copy_manifest">Копировать сумму груза</string>
     <string name="tip_copy_manifest">После оценки вставленного списка груза положить его итог в ISK в буфер обмена.</string>
@@ -76,6 +76,10 @@
     <string name="tc_manual_cost">Моя цена / ед.</string>
     <string name="tip_manual_cost">Во сколько вам обошлась одна единица, со всеми расходами (добавьте брокерскую комиссию, если покупали через ордер).</string>
     <string name="tc_fees_from_char">Комиссии выбранного персонажа (Настройки › Комиссии персонажа): брокер %1$s, налог с продаж %2$s.</string>
+    <string name="tc_sell_guard">Защита цены продажи</string>
+    <string name="tc_sg_ignore">Обход</string>
+    <string name="tip_tc_sell_guard">Не давать копируемой цене продажи попасть на лучший ордер на покупку, когда самая дешёвая продажа стоит над ним в паре тиков: продажи внутри зоны «покупка + N тиков» пропускаются, вместо них перебивается самая дешёвая продажа выше зоны — с границей не ниже самой зоны. Действует на окно SELL и автоскопирование из импорта книги и по скопированному имени; вручную скопированную строку защитить нельзя.</string>
+    <string name="tc_sg_ticks">Тиков над покупкой</string>
     <string name="tc_auto_copy">АВТОКОПИЯ</string>
     <string name="so_live">LIVE</string>
     <string name="so_title">Торговля в EVE</string>

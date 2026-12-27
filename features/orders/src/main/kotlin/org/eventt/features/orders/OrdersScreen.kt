@@ -225,10 +225,22 @@ internal fun mergeRelistStats(
 // Whether a competitor currently beats this order — a cheaper sell at the same station, or a
 // higher buy region-wide. Single source for the hotkey queue, the header badge, and notifications.
 // The price Ctrl+Z / Enter copies: UndercutTicks EVE price steps past the best competing order
-// (above the best bid for a buy, under the best ask for a sell), or our own price with no competition.
+// (above the best bid for a buy, under the best ask for a sell), or our own price with no
+// competition. Sells go through [guardedSellPrice] so the result can't land on the top buy order.
 internal fun CharacterOrder.undercutPrice(comp: MarketComparison?): Double {
-    val base = (if (isBuyOrder) comp?.bestBuy else comp?.bestSell) ?: return price
-    return beatPrice(base, isBuyOrder)
+    if (isBuyOrder) {
+        val base = comp?.bestBuy ?: return price
+        return beatPrice(base, true)
+    }
+    return guardedSellPrice(
+        ownPrice = price,
+        undercutTarget = comp?.bestSell,
+        bestBuy = comp?.bestBuy,
+        stationSells = comp?.stationSells.orEmpty(),
+        undercutTicks = UndercutTicks.count,
+        mode = SellGuard.mode,
+        ignoreTicks = SellGuard.ignoreTicks,
+    ) ?: price
 }
 
 // Same rule the tables use for their long-term marker: flagged by hand, or a buy far enough under the bid.
@@ -301,6 +313,9 @@ internal data class MarketComparison(
     // buy-side margin's resale pool when its range is wider than the station (buy orders parked in
     // a structure near the hub). Jumps are Int.MAX_VALUE when not computed (Station/Region range).
     val regionSells: List<Pair<Double, Int>> = emptyList(),
+    // Same-station competitor sells sorted ascending (bestSell = first). The SellGuard IGNORE mode
+    // beats the first entry above the buy zone instead of one sitting inside it.
+    val stationSells: List<Double> = emptyList(),
 )
 
 /** Net margin (%) of buying at [buyPrice] (cost includes buy broker fee) and reselling at [sellPrice] (revenue net of sales tax + sell broker fee). */
@@ -418,14 +433,26 @@ fun OrdersScreen(context: ViewContext?) {
     // Ctrl+Z cycles only beaten orders when on (mirrors PendingOrdersQueue.onlyBeaten).
     var onlyBeaten by remember { mutableStateOf(PendingOrdersQueue.onlyBeaten) }
     var skipDuplicates by remember { mutableStateOf(PendingOrdersQueue.skipDuplicates) }
+    var excludeDangerous by remember { mutableStateOf(PendingOrdersQueue.excludeDangerous) }
     LaunchedEffect(Unit) {
         skipDuplicates = withContext(Dispatchers.IO) { StaticDataDao.getSetting(SKIP_DUPLICATES_SETTING) == "true" }
         PendingOrdersQueue.skipDuplicates = skipDuplicates
         onlyBeaten = withContext(Dispatchers.IO) { StaticDataDao.getSetting(ONLY_BEATEN_SETTING) == "true" }
         PendingOrdersQueue.onlyBeaten = onlyBeaten
+        excludeDangerous = withContext(Dispatchers.IO) { StaticDataDao.getSetting(EXCLUDE_DANGEROUS_SETTING) == "true" }
+        PendingOrdersQueue.excludeDangerous = excludeDangerous
     }
     var undercutTicks by remember { mutableStateOf(1) }
     LaunchedEffect(Unit) { undercutTicks = withContext(Dispatchers.IO) { UndercutTicks.count } }
+
+    // Sell price guard against landing on the top buy order (SellGuard) — mode + the zone width in ticks.
+    var sellGuardMode by remember { mutableStateOf(SellGuardMode.OFF) }
+    var sellGuardIgnoreTicks by remember { mutableStateOf(1) }
+    LaunchedEffect(Unit) {
+        val guard = withContext(Dispatchers.IO) { SellGuard.mode to SellGuard.ignoreTicks }
+        sellGuardMode = guard.first
+        sellGuardIgnoreTicks = guard.second
+    }
 
     // Tray notification when an order newly becomes beaten. Persisted; default on.
     var notifyBeaten by remember { mutableStateOf(true) }
@@ -547,8 +574,9 @@ fun OrdersScreen(context: ViewContext?) {
                                         price to (dist?.get((o["system_id"] as? Number)?.toInt()) ?: Int.MAX_VALUE)
                                     }
                                 val ordersHere = sellersElsewhere.filter { (it["location_id"] as? Number)?.toLong() == locationId }
-                                val bestSell = ordersHere.mapNotNull { (it["price"] as? Number)?.toDouble() }.minOrNull()
-                                result[typeId to locationId] = MarketComparison(bestSell, bestBuy, regionSells)
+                                val stationSells = ordersHere.mapNotNull { (it["price"] as? Number)?.toDouble() }.sorted()
+                                val bestSell = stationSells.firstOrNull()
+                                result[typeId to locationId] = MarketComparison(bestSell, bestBuy, regionSells, stationSells)
                             }
                             val pairParams = mapOf("order_type" to "all", "type_id" to typeId.toString())
                             // The public order book's own "as of" time for this (typeId, regionId)
@@ -931,6 +959,8 @@ fun OrdersScreen(context: ViewContext?) {
                         regionId = order.regionId,
                         ownPrice = order.price,
                         bestCompetingPrice = if (order.isBuyOrder) comp?.bestBuy else comp?.bestSell,
+                        bestBuyPrice = comp?.bestBuy,
+                        stationSells = comp?.stationSells.orEmpty(),
                         isBeaten = isBeaten,
                     )
                 }
@@ -1037,6 +1067,23 @@ fun OrdersScreen(context: ViewContext?) {
                     undercutTicks = v
                     scope.launch(Dispatchers.IO) { UndercutTicks.count = v }
                 }
+                SellGuardPicker(
+                    mode = sellGuardMode,
+                    ignoreTicks = sellGuardIgnoreTicks,
+                    onMode = { m ->
+                        sellGuardMode = m
+                        scope.launch(Dispatchers.IO) { SellGuard.mode = m }
+                        // Guarding implies skipping the buyout-bait sells in the cycle too.
+                        if (m == SellGuardMode.IGNORE) {
+                            excludeDangerous = true
+                            PendingOrdersQueue.enableDangerousExclusion()
+                        }
+                    },
+                    onIgnoreTicks = { v ->
+                        sellGuardIgnoreTicks = v
+                        scope.launch(Dispatchers.IO) { SellGuard.ignoreTicks = v }
+                    },
+                )
             }
             Spacer(Modifier.weight(1f))
             if (actingCharId != null) {
@@ -1148,6 +1195,17 @@ fun OrdersScreen(context: ViewContext?) {
                         Segment(stringResource(Res.string.beaten_only), showBeatenOnly) {
                             showBeatenOnly = !showBeatenOnly
                             scope.launch(Dispatchers.IO) { StaticDataDao.setSetting(SHOW_BEATEN_ONLY_SETTING, showBeatenOnly.toString()) }
+                        }
+                    }
+                    if (activeTab <= 1) {
+                        Tip(stringResource(Res.string.exclude_dangerous_tip)) {
+                            Segment(stringResource(Res.string.exclude_dangerous), excludeDangerous) {
+                                excludeDangerous = !excludeDangerous
+                                PendingOrdersQueue.excludeDangerous = excludeDangerous
+                                scope.launch(Dispatchers.IO) {
+                                    StaticDataDao.setSetting(EXCLUDE_DANGEROUS_SETTING, excludeDangerous.toString())
+                                }
+                            }
                         }
                     }
                     if (activeTab == 1) {

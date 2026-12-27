@@ -27,6 +27,7 @@ class PendingOrdersQueueTest {
         PendingOrdersQueue.clear()
         PendingOrdersQueue.onlyBeaten = false
         PendingOrdersQueue.skipDuplicates = false
+        PendingOrdersQueue.excludeDangerous = false
         unmockkObject(EsiClient)
     }
 
@@ -175,6 +176,24 @@ class PendingOrdersQueueTest {
         PendingOrdersQueue.currentOrderId.value shouldBe 30L
         PendingOrdersQueue.processNext()
         PendingOrdersQueue.currentOrderId.value shouldBe 20L
+    }
+
+    @Test
+    fun `excludeDangerous keeps out sells whose plain undercut would land on the buy order`() {
+        PendingOrdersQueue.excludeDangerous = true
+        // Undercutting 100.0 by a tick is 99.9 — at or under the 99.99 buy, so this one is skipped.
+        val dangerous = order(20, "Zydrine", isBeaten = true).copy(bestCompetingPrice = 100.0, bestBuyPrice = 99.99)
+        // 104.9 clears the buy; the last order has no buy data at all.
+        val safe = order(10, "Tritanium", isBeaten = true).copy(bestCompetingPrice = 105.0, bestBuyPrice = 99.99)
+        val blind = order(30, "Isogen", isBeaten = false)
+        PendingOrdersQueue.update(listOf(safe, dangerous, blind))
+
+        PendingOrdersQueue.size shouldBe 2
+
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 10L
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 30L
     }
 
     @Test
