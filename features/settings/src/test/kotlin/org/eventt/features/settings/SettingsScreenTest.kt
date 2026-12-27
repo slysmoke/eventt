@@ -5,6 +5,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -29,6 +30,14 @@ class SettingsScreenTest {
             listOf("General", "Trading", "Hotkeys & overlay", "P2P market", "Data sources").forEachIndexed { i, name ->
                 onNodeWithText(name).performClick()
                 waitForIdle()
+                if (name == "General") {
+                    // The proxy fields only appear once the checkbox is ticked — capture that state too.
+                    onNode(isToggleable()).performClick()
+                    waitForIdle()
+                    ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(out, "0-proxy-enabled.png"))
+                    onNode(isToggleable()).performClick()
+                    waitForIdle()
+                }
                 ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(out, "$i.png"))
             }
         }

@@ -128,6 +128,7 @@ fun SettingsScreen() {
                 when (section) {
                     SettingsSection.GENERAL -> {
                         LanguageCard()
+                        ProxyCard()
                     }
 
                     SettingsSection.TRADING -> {

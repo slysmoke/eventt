@@ -10,7 +10,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.eventt.core.database.NetProxy
 import org.eventt.core.database.NostrRelayDao
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 
 // Some relays put strings into supported_nips — JsonPrimitive + intOrNull tolerates both.
@@ -42,12 +44,38 @@ object Nip11Service {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val client by lazy {
+    @Volatile
+    private var client = buildClient()
+
+    /** Rebuilds the HTTP client so new proxy settings take effect; in-flight calls finish on the old one. */
+    fun rebuildClient() {
+        client = buildClient()
+    }
+
+    private fun buildClient(): OkHttpClient =
         OkHttpClient
             .Builder()
             .callTimeout(10, TimeUnit.SECONDS)
-            .build()
-    }
+            .apply {
+                val resolved = NetProxy.current
+                if (resolved == null) {
+                    proxy(Proxy.NO_PROXY)
+                } else {
+                    proxy(resolved.javaProxy)
+                    resolved.authHeader?.let { header ->
+                        proxyAuthenticator { _, response ->
+                            if (response.request.header("Proxy-Authorization") != null) {
+                                null
+                            } else {
+                                response.request
+                                    .newBuilder()
+                                    .header("Proxy-Authorization", header)
+                                    .build()
+                            }
+                        }
+                    }
+                }
+            }.build()
 
     /** Refreshes every enabled relay whose NIP-11 data is missing or older than a day; no-op otherwise. */
     suspend fun refreshStale() {

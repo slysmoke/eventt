@@ -3,6 +3,8 @@ package org.eventt.core.http
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import org.eventt.core.database.NetProxy
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 
 object EveHttpClient {
@@ -45,12 +47,40 @@ object EveHttpClient {
                     .retryOnConnectionFailure(true)
                     .addInterceptor(UserAgentInterceptor { userAgent })
                     .addInterceptor(EsiThrottleInterceptor())
+                    .applyNetProxy()
 
             val built = clientBuilder.build()
             instance = built
             return built
         }
     }
+
+    /** Drops the cached client so the next [getClient] picks up new proxy settings; in-flight calls finish on the old one. */
+    fun rebuild() {
+        synchronized(lockObj) { instance = null }
+    }
+
+    private fun OkHttpClient.Builder.applyNetProxy(): OkHttpClient.Builder =
+        apply {
+            val resolved = NetProxy.current
+            if (resolved == null) {
+                proxy(Proxy.NO_PROXY)
+            } else {
+                proxy(resolved.javaProxy)
+                resolved.authHeader?.let { header ->
+                    proxyAuthenticator { _, response ->
+                        if (response.request.header("Proxy-Authorization") != null) {
+                            null
+                        } else {
+                            response.request
+                                .newBuilder()
+                                .header("Proxy-Authorization", header)
+                                .build()
+                        }
+                    }
+                }
+            }
+        }
 
     fun close() {
         synchronized(lockObj) {

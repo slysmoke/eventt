@@ -5,7 +5,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.eventt.core.database.CharacterDao
+import org.eventt.core.database.NetProxy
 import org.eventt.core.model.AppLog
 import org.eventt.core.nostr.GIVEAWAY_ADMIN_PUBKEY
 import org.eventt.core.nostr.Giveaway
@@ -15,11 +18,8 @@ import org.eventt.core.nostr.GiveawayStatus
 import org.eventt.core.nostr.LeaderboardEntry
 import org.eventt.core.nostr.LeaderboardService
 import org.eventt.core.nostr.NostrIdentityService
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
+import java.net.Proxy
+import java.util.concurrent.TimeUnit
 
 // Blocks a closed giveaway waits for: ~20 min of Bitcoin, enough that nobody knows the hash when
 // the participant list is frozen.
@@ -147,12 +147,45 @@ internal data class BlockTip(
 )
 
 /** Public Bitcoin block data — two independent explorers with the same API, so one being down doesn't stall a draw. */
-internal object BitcoinBlocks {
+object BitcoinBlocks {
     private val hosts = listOf("https://mempool.space/api", "https://blockstream.info/api")
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+
+    @Volatile
+    private var http = buildClient()
+
+    /** Rebuilds the HTTP client so new proxy settings take effect; in-flight calls finish on the old one. */
+    fun rebuildClient() {
+        http = buildClient()
+    }
+
+    private fun buildClient(): OkHttpClient =
+        OkHttpClient
+            .Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .apply {
+                val resolved = NetProxy.current
+                if (resolved == null) {
+                    proxy(Proxy.NO_PROXY)
+                } else {
+                    proxy(resolved.javaProxy)
+                    resolved.authHeader?.let { header ->
+                        proxyAuthenticator { _, response ->
+                            if (response.request.header("Proxy-Authorization") != null) {
+                                null
+                            } else {
+                                response.request
+                                    .newBuilder()
+                                    .header("Proxy-Authorization", header)
+                                    .build()
+                            }
+                        }
+                    }
+                }
+            }.build()
 
     /** The newest block — the first of the `/blocks` list both explorers serve. */
-    fun tip(): BlockTip? {
+    internal fun tip(): BlockTip? {
         val json = get("/blocks") ?: return null
         val height =
             Regex("\"height\":(\\d+)")
@@ -170,17 +203,15 @@ internal object BitcoinBlocks {
     }
 
     /** Null until the block exists. */
-    fun hashAt(height: Int): String? = get("/block-height/$height")?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+    internal fun hashAt(height: Int): String? = get("/block-height/$height")?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
 
     private fun get(path: String): String? =
         hosts.firstNotNullOfOrNull { host ->
             runCatching {
-                val res =
-                    http.send(
-                        HttpRequest.newBuilder(URI("$host$path")).timeout(Duration.ofSeconds(15)).build(),
-                        HttpResponse.BodyHandlers.ofString(),
-                    )
-                res.body().trim().takeIf { res.statusCode() == 200 }
+                http.newCall(Request.Builder().url("$host$path").build()).execute().use { res ->
+                    if (res.code != 200) return@use null
+                    res.body.string().trim()
+                }
             }.onFailure { AppLog.warn("Giveaway", "bitcoin $host$path", it) }.getOrNull()
         }
 }

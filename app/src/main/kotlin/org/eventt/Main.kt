@@ -17,11 +17,13 @@ import org.eventt.core.cache.EsiCacheManager
 import org.eventt.core.database.AppLanguage
 import org.eventt.core.database.DatabaseManager
 import org.eventt.core.database.MarketDao
+import org.eventt.core.database.NetProxy
 import org.eventt.core.http.EveHttpClient
 import org.eventt.core.marketlogs.MarketLogWatcher
 import org.eventt.core.model.AppPaths
 import org.eventt.core.model.HotkeyBindings
 import org.eventt.core.model.stringBlocking
+import org.eventt.core.nostr.Nip11Service
 import org.eventt.core.nostr.NostrIdentityService
 import org.eventt.core.nostr.NostrRelayManager
 import org.eventt.features.assets.AssetWatchService
@@ -31,9 +33,11 @@ import org.eventt.features.market.A4eHistorySync
 import org.eventt.features.orders.MarketWatchService
 import org.eventt.features.orders.PendingOrdersQueue
 import org.eventt.features.overlay.StreamOverlayServer
+import org.eventt.features.p2pmarket.BitcoinBlocks
 import org.eventt.features.p2pmarket.GiveawayAutomation
 import org.eventt.notify.TrayNotifier
 import org.eventt.ui.EventtApp
+import org.eventt.update.UpdateChecker
 import org.jetbrains.compose.resources.painterResource
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
@@ -140,6 +144,7 @@ fun main() {
         DatabaseManager.initialize()
         println("[App] Database initialized successfully")
         AppLanguage.apply()
+        NetProxy.initFromSettings()
         // Cache hygiene while nothing else touches the DB yet: purge long-expired ESI cache rows,
         // then reclaim file space when enough has accumulated (both are cheap no-ops otherwise).
         // These existed but were never wired in — the measured result was a 710MB database where
@@ -157,6 +162,13 @@ fun main() {
     // Beaten-order tray notifications: OrdersScreen detects the transition, this supplies the
     // tray (the icon resource and windowing live in the app module, not features:orders).
     PendingOrdersQueue.notifier = TrayNotifier::notify
+    // Proxy settings saved in Settings → General rebuild every HTTP client, so they apply without
+    // a restart. The relay manager is torn down and reconnected since its websockets are long-lived.
+    NetProxy.addListener { EveHttpClient.rebuild() }
+    NetProxy.addListener { UpdateChecker.rebuildClient() }
+    NetProxy.addListener { Nip11Service.rebuildClient() }
+    NetProxy.addListener { NostrRelayManager.restart() }
+    NetProxy.addListener { BitcoinBlocks.rebuildClient() }
     // No separate startup wipe: MarketLogWatcher itself consumes (imports, then deletes) any
     // recognized export already sitting in the folder within its first couple of polls after
     // start() — including one written just before a restart, before it had a chance to be

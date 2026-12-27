@@ -14,6 +14,7 @@ dependencies {
     implementation(project(":core:esi"))
     implementation(project(":ui:theme"))
     implementation(project(":ui:common"))
+    implementation(libs.okhttp.core)
     implementation(compose.desktop.currentOs)
     implementation(libs.compose.material3)
     implementation(libs.compose.components.resources)

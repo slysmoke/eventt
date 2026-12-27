@@ -115,4 +115,15 @@
     <string name="overlay_from_today">From today</string>
     <string name="overlay_from_date">From %1$s</string>
     <string name="overlay_restart_today">Restart from today</string>
+    <string name="proxy_title">Network proxy</string>
+    <string name="proxy_desc">Route all app traffic (ESI, SSO, updates, images, P2P relays) through a proxy. Changes apply immediately.</string>
+    <string name="proxy_enabled">Use proxy</string>
+    <string name="proxy_type_http">HTTP</string>
+    <string name="proxy_type_socks5">SOCKS5</string>
+    <string name="proxy_host">Host</string>
+    <string name="proxy_port">Port</string>
+    <string name="proxy_username">Username</string>
+    <string name="proxy_password">Password</string>
+    <string name="proxy_applied">Proxy settings apply immediately — no restart needed.</string>
+    <string name="proxy_auth_note">Username and password are optional; the password is stored encrypted on this device.</string>
 </resources>
