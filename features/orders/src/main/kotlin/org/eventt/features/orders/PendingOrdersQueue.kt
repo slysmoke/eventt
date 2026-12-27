@@ -108,12 +108,6 @@ object PendingOrdersQueue {
     /** When on, the hotkey skips sells whose unguarded beat price would land on the best buy order. */
     @Volatile var excludeDangerous: Boolean = false
 
-    /** Switch the exclusion on and persist it — the sell guard turning on implies it. */
-    fun enableDangerousExclusion() {
-        excludeDangerous = true
-        scope.launch(Dispatchers.IO) { StaticDataDao.setSetting(EXCLUDE_DANGEROUS_SETTING, "true") }
-    }
-
     // One-shot override set by selecting a row in OrdersScreen: the next hotkey press acts on
     // this order (then the cycle continues from there) instead of wherever the cycle left off.
     @Volatile private var nextOrderId: Long? = null
@@ -168,13 +162,24 @@ object PendingOrdersQueue {
         return if (q.isEmpty()) 0 else nextIndex(q) + 1
     }
 
-    /** Replace the queue. Beaten orders sort first, then alphabetically by name. */
+    /**
+     * Replace the queue. Beaten orders sort first, then dangerous sells (the buyout-bait ones), then
+     * the rest — alphabetically by name within each group.
+     */
     fun update(orders: List<PendingOrder>) {
         queue =
             orders.sortedWith(
-                compareByDescending<PendingOrder> { it.isBeaten }.thenBy { it.typeName },
+                compareBy<PendingOrder> { cycleRank(it) }.thenBy { it.typeName },
             )
     }
+
+    // Cycle priority: beaten first, then dangerous sells, then everything else.
+    private fun cycleRank(o: PendingOrder): Int =
+        when {
+            o.isBeaten -> 0
+            o.isDangerous -> 1
+            else -> 2
+        }
 
     fun clear() {
         queue = emptyList()

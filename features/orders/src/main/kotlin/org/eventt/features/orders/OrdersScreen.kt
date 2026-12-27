@@ -1073,11 +1073,6 @@ fun OrdersScreen(context: ViewContext?) {
                     onMode = { m ->
                         sellGuardMode = m
                         scope.launch(Dispatchers.IO) { SellGuard.mode = m }
-                        // Guarding implies skipping the buyout-bait sells in the cycle too.
-                        if (m == SellGuardMode.IGNORE) {
-                            excludeDangerous = true
-                            PendingOrdersQueue.enableDangerousExclusion()
-                        }
                     },
                     onIgnoreTicks = { v ->
                         sellGuardIgnoreTicks = v

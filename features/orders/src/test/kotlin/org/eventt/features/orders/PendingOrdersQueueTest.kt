@@ -101,6 +101,22 @@ class PendingOrdersQueueTest {
     }
 
     @Test
+    fun `update places dangerous sells between the beaten and the clean orders`() {
+        // Own price already at the 99.99 buy with nothing to beat: a plain paste is an instant buyout.
+        val dangerous = order(2, "Tritanium", isBeaten = false).copy(ownPrice = 99.99, bestBuyPrice = 99.99)
+        val beaten = order(1, "Zydrine", isBeaten = true)
+        val clean = order(3, "Isogen", isBeaten = false)
+        PendingOrdersQueue.update(listOf(clean, dangerous, beaten))
+
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 1L
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 2L
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 3L
+    }
+
+    @Test
     fun `clear empties the queue and resets position and current order`() {
         PendingOrdersQueue.update(listOf(order(1, "Tritanium", isBeaten = false)))
 
