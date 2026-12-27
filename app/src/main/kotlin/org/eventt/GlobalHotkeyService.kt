@@ -50,34 +50,45 @@ object GlobalHotkeyService {
     private var prevQueueBackend: HotkeyBackend? = null
     private var overlayBackend: HotkeyBackend? = null
 
-    private fun supportsQueueCycling(screen: AppScreen): Boolean =
-        screen == AppScreen.ORDERS || screen == AppScreen.ANALYSIS
+    private fun supportsQueueCycling(screen: AppScreen): Boolean = screen == AppScreen.ORDERS || screen == AppScreen.ANALYSIS
 
     private fun onQueueTrigger() {
         when (activeScreen) {
-            AppScreen.ANALYSIS ->
+            AppScreen.ANALYSIS -> {
                 when (MarketAnalysisRouter.activeTab) {
                     0 -> StationTradingQueue.processNext()
                     1 -> InterRegionQueue.processNext()
                     else -> MaterialsInvestmentQueue.processNext()
                 }
+            }
 
-            AppScreen.ORDERS -> PendingOrdersQueue.processNext()
-            else -> Unit
+            AppScreen.ORDERS -> {
+                PendingOrdersQueue.processNext()
+            }
+
+            else -> {
+                Unit
+            }
         }
     }
 
     private fun onPrevQueueTrigger() {
         when (activeScreen) {
-            AppScreen.ANALYSIS ->
+            AppScreen.ANALYSIS -> {
                 when (MarketAnalysisRouter.activeTab) {
                     0 -> StationTradingQueue.processPrevious()
                     1 -> InterRegionQueue.processPrevious()
                     else -> MaterialsInvestmentQueue.processPrevious()
                 }
+            }
 
-            AppScreen.ORDERS -> PendingOrdersQueue.processPrevious()
-            else -> Unit
+            AppScreen.ORDERS -> {
+                PendingOrdersQueue.processPrevious()
+            }
+
+            else -> {
+                Unit
+            }
         }
     }
 
