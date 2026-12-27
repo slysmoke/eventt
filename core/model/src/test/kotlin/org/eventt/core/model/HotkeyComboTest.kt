@@ -27,6 +27,13 @@ class HotkeyComboTest {
     }
 
     @Test
+    fun `queue prev default is Ctrl+X and round-trips through serialize`() {
+        HotkeyCombo.QUEUE_PREV_DEFAULT.label shouldBe "Ctrl+X"
+        HotkeyCombo.parse("CTRL+X") shouldBe HotkeyCombo.QUEUE_PREV_DEFAULT
+        HotkeyCombo.parse(HotkeyCombo.QUEUE_PREV_DEFAULT.serialize()) shouldBe HotkeyCombo.QUEUE_PREV_DEFAULT
+    }
+
+    @Test
     fun `parse rejects malformed input`() {
         HotkeyCombo.parse(null) shouldBe null
         HotkeyCombo.parse("") shouldBe null

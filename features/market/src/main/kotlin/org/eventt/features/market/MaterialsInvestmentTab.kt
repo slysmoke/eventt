@@ -482,10 +482,11 @@ internal fun MaterialsInvestmentTab(
                     }
                     FilterDivider()
                     val hotkeyLabel by HotkeyBindings.queueLabel.collectAsState()
+                    val hotkeyPrevLabel by HotkeyBindings.queuePrevLabel.collectAsState()
                     Tip(
-                        stringResource(Res.string.mi_tip_hotkey, hotkeyLabel),
+                        stringResource(Res.string.mi_tip_hotkey, "$hotkeyLabel / $hotkeyPrevLabel"),
                     ) {
-                        FilterControl(stringResource(Res.string.hotkey_queue, hotkeyLabel)) {
+                        FilterControl(stringResource(Res.string.hotkey_queue, "$hotkeyLabel / $hotkeyPrevLabel")) {
                             Text(
                                 if (queueItems.isEmpty()) {
                                     if (selectedTypeIds.isEmpty()) {

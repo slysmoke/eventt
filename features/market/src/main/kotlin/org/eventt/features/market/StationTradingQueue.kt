@@ -49,6 +49,10 @@ object StationTradingQueue {
 
     @Volatile private var phase: Phase = Phase.PRICE
 
+    // Set once the hotkey has acted since the last update()/clear(): tells processPrevious
+    // whether there is a last step to retreat from or the backward walk should enter the tail.
+    @Volatile private var acted = false
+
     /** Whether the second hotkey press copies the suggested volume. Toggled from the UI. */
     @Volatile var copyVolume: Boolean = true
 
@@ -68,12 +72,14 @@ object StationTradingQueue {
         queue = items
         cursor.set(0)
         phase = Phase.PRICE
+        acted = false
     }
 
     fun clear() {
         queue = emptyList()
         cursor.set(0)
         phase = Phase.PRICE
+        acted = false
         _currentTypeId.value = null
     }
 
@@ -84,10 +90,7 @@ object StationTradingQueue {
         _currentTypeId.value = item.typeId
 
         if (phase == Phase.PRICE) {
-            // Copy before the ESI call, not after it: a quick second press (the quantity) would
-            // otherwise copy first and be overwritten by this price when the round trip returns.
-            copyToClipboard(formatEveSigFigPrice(item.priceToSet))
-            scope.launch { runCatching { EsiClient.openMarketWindow(item.charId, item.typeId) } }
+            processPrice(item)
             if (copyVolume) {
                 phase = Phase.VOLUME
             } else {
@@ -98,5 +101,64 @@ object StationTradingQueue {
             cursor.incrementAndGet()
             phase = Phase.PRICE
         }
+        acted = true
+    }
+
+    /**
+     * Process the previous step of the PRICE/VOLUME cycle — the mirror of [processNext]: each
+     * press steps back one script step (PRICE(i) from VOLUME(i-1), VOLUME(i) from PRICE(i)),
+     * wrapping at the head. A fresh queue enters at the tail item. The next [processNext]
+     * re-visits the step performed before this call.
+     */
+    fun processPrevious() {
+        val q = queue
+        if (q.isEmpty()) return
+        val n = q.size
+        val i = cursor.get() % n
+
+        when {
+            phase == Phase.VOLUME -> {
+                // Pending VOLUME(i): the step before the last-performed PRICE(i) is VOLUME(i-1).
+                val p = (i - 1 + n) % n
+                _currentTypeId.value = q[p].typeId
+                copyToClipboard(q[p].volume.coerceAtLeast(1).toString())
+                cursor.set(i)
+                phase = Phase.PRICE
+            }
+
+            copyVolume -> {
+                // Pending PRICE(i): the step before the last-performed VOLUME(i-1) is PRICE(i-1).
+                val p = (i - 1 + n) % n
+                processPrice(q[p])
+                cursor.set(p)
+                phase = Phase.VOLUME
+            }
+
+            acted -> {
+                // copyVolume off: a press is a whole item, so retreat two steps to skip the item
+                // acted on last (the next processNext re-visits it).
+                val p = (i - 2 + n) % n
+                processPrice(q[p])
+                cursor.set((i - 1 + n) % n)
+                phase = Phase.PRICE
+            }
+
+            else -> {
+                // Fresh queue: enter at the tail item with the head pending.
+                val p = (i - 1 + n) % n
+                processPrice(q[p])
+                cursor.set(0)
+                phase = Phase.PRICE
+            }
+        }
+        acted = true
+    }
+
+    private fun processPrice(item: PendingStationItem) {
+        _currentTypeId.value = item.typeId
+        // Copy before the ESI call, not after it: a quick second press (the quantity) would
+        // otherwise copy first and be overwritten by this price when the round trip returns.
+        copyToClipboard(formatEveSigFigPrice(item.priceToSet))
+        scope.launch { runCatching { EsiClient.openMarketWindow(item.charId, item.typeId) } }
     }
 }

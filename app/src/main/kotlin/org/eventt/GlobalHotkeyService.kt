@@ -15,17 +15,19 @@ import org.eventt.hotkey.HotkeySupport
 import org.eventt.ui.AppScreen
 
 /**
- * Registers two process-wide hotkeys so they work even when EVE Night Trade Tools is not the
- * focused window: Ctrl+Z cycles the order/trade queue, Ctrl+M opens the Trade Calc overlay at the
- * cursor.
+ * Registers three process-wide hotkeys so they work even when EVE Night Trade Tools is not the
+ * focused window: Ctrl+Z cycles the order/trade queue forward, Ctrl+X cycles it backward, Ctrl+M
+ * opens the Trade Calc overlay at the cursor.
  *
  * For each key, tries [HotkeySupport.candidates] in order (platform/session-appropriate native
  * backends - JNA calls on Windows/macOS/X11, D-Bus xdg-desktop-portal on Wayland) and keeps
- * whichever one first grabs it successfully. The two keys are registered independently — a fresh
+ * whichever one first grabs it successfully. The keys are registered independently — a fresh
  * backend instance per key — since one backend instance only ever grabs one hotkey.
  */
 object GlobalHotkeyService {
     var isRegistered: Boolean = false
+        private set
+    var isPrevQueueHotkeyRegistered: Boolean = false
         private set
     var isOverlayHotkeyRegistered: Boolean = false
         private set
@@ -38,6 +40,7 @@ object GlobalHotkeyService {
     @Volatile var activeScreen: AppScreen = AppScreen.ORDERS
 
     private var queueBackend: HotkeyBackend? = null
+    private var prevQueueBackend: HotkeyBackend? = null
     private var overlayBackend: HotkeyBackend? = null
 
     fun start() {
@@ -56,27 +59,50 @@ object GlobalHotkeyService {
                 }
             }
         }
+        val onPrevQueueTrigger: () -> Unit = {
+            when (activeScreen) {
+                AppScreen.ANALYSIS -> {
+                    when (MarketAnalysisRouter.activeTab) {
+                        0 -> StationTradingQueue.processPrevious()
+                        1 -> InterRegionQueue.processPrevious()
+                        else -> MaterialsInvestmentQueue.processPrevious()
+                    }
+                }
+
+                else -> {
+                    PendingOrdersQueue.processPrevious()
+                }
+            }
+        }
 
         val queueKey =
             HotkeyKey.fromCombo(
                 HotkeyCombo.parse(readSetting(HotkeyBindings.QUEUE_KEY_SETTING)) ?: HotkeyCombo.QUEUE_DEFAULT,
                 id = 1,
             )
+        val prevQueueKey =
+            HotkeyKey.fromCombo(
+                HotkeyCombo.parse(readSetting(HotkeyBindings.QUEUE_PREV_KEY_SETTING)) ?: HotkeyCombo.QUEUE_PREV_DEFAULT,
+                id = 3,
+            )
         val overlayKey =
             HotkeyKey.fromCombo(
                 HotkeyCombo.parse(readSetting(HotkeyBindings.OVERLAY_KEY_SETTING)) ?: HotkeyCombo.OVERLAY_DEFAULT,
                 id = 2,
             )
-        HotkeyBindings.publishLabels(queue = queueKey.label, overlay = overlayKey.label)
+        HotkeyBindings.publishLabels(queue = queueKey.label, queuePrev = prevQueueKey.label, overlay = overlayKey.label)
 
         queueBackend = registerFirst(queueKey, onQueueTrigger)
         isRegistered = queueBackend != null
+
+        prevQueueBackend = registerFirst(prevQueueKey, onPrevQueueTrigger)
+        isPrevQueueHotkeyRegistered = prevQueueBackend != null
 
         overlayBackend = registerFirst(overlayKey, OverlayController::openAtMouse)
         isOverlayHotkeyRegistered = overlayBackend != null
     }
 
-    /** Re-reads the configured letters and re-registers both hotkeys. Called from Settings. */
+    /** Re-reads the configured letters and re-registers all hotkeys. Called from Settings. */
     fun restart() {
         stop()
         start()
@@ -106,6 +132,9 @@ object GlobalHotkeyService {
         queueBackend?.stop()
         queueBackend = null
         isRegistered = false
+        prevQueueBackend?.stop()
+        prevQueueBackend = null
+        isPrevQueueHotkeyRegistered = false
         overlayBackend?.stop()
         overlayBackend = null
         isOverlayHotkeyRegistered = false

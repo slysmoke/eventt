@@ -1004,9 +1004,10 @@ fun OrdersScreen(context: ViewContext?) {
             val beatenCount = tabActive.count { it.isBeatenBy(marketComparisons[it.typeId to it.locationId]) }
             if (tabActive.isNotEmpty() && actingCharId != null) {
                 val hotkeyLabel by HotkeyBindings.queueLabel.collectAsState()
+                val hotkeyPrevLabel by HotkeyBindings.queuePrevLabel.collectAsState()
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "⌨ $hotkeyLabel · " + pluralStringResource(Res.plurals.queue_orders, tabActive.size, tabActive.size),
+                    "⌨ $hotkeyLabel / $hotkeyPrevLabel · " + pluralStringResource(Res.plurals.queue_orders, tabActive.size, tabActive.size),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = Mono,
                     color = AXIS_COLOR,

@@ -119,6 +119,18 @@ object PendingOrdersQueue {
         return (q.indexOfFirst { it.orderId == lastOrderId } + 1) % q.size
     }
 
+    // Index of the order the previous-order hotkey acts on: the one before the last-processed
+    // order, by id. With no cycle position yet it enters from the tail (the mirror of nextIndex's
+    // -1 → head); if the last order left the queue, it also restarts at the tail.
+    private fun prevIndex(q: List<PendingOrder>): Int {
+        nextOrderId?.let { id ->
+            val i = q.indexOfFirst { it.orderId == id }
+            if (i >= 0) return i
+        }
+        val i = q.indexOfFirst { it.orderId == lastOrderId }
+        return if (i == -1) q.size - 1 else (i - 1 + q.size) % q.size
+    }
+
     val size: Int get() = active().size
 
     /** Current 1-based position in the cycle (the next order the hotkey acts on), for display. */
@@ -150,7 +162,21 @@ object PendingOrdersQueue {
     fun processNext() {
         val q = active()
         if (q.isEmpty()) return
-        val order = q[nextIndex(q)]
+        process(q[nextIndex(q)])
+    }
+
+    /**
+     * Process the previous order in the cycle — the mirror of [processNext]: step back from the
+     * last-processed order, wrapping at the head, so the next [processNext] re-visits the order
+     * acted on before this call.
+     */
+    fun processPrevious() {
+        val q = active()
+        if (q.isEmpty()) return
+        process(q[prevIndex(q)])
+    }
+
+    private fun process(order: PendingOrder) {
         nextOrderId = null
         lastOrderId = order.orderId
         _currentOrderId.value = order.orderId

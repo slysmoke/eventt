@@ -227,6 +227,72 @@ class PendingOrdersQueueTest {
     }
 
     @Test
+    fun `processPrevious enters the tail of a fresh queue and cycles backward`() {
+        PendingOrdersQueue.update(
+            listOf(
+                order(10, "Tritanium", isBeaten = false),
+                order(20, "Zydrine", isBeaten = false),
+            ),
+        )
+
+        PendingOrdersQueue.processPrevious() // fresh -> tail
+        PendingOrdersQueue.currentOrderId.value shouldBe 20L
+        PendingOrdersQueue.currentPosition shouldBe 1
+
+        PendingOrdersQueue.processPrevious() // 20 -> 10
+        PendingOrdersQueue.currentOrderId.value shouldBe 10L
+        PendingOrdersQueue.currentPosition shouldBe 2
+
+        PendingOrdersQueue.processPrevious() // wraps: 10 -> 20
+        PendingOrdersQueue.currentOrderId.value shouldBe 20L
+    }
+
+    @Test
+    fun `processNext after processPrevious re-visits the order acted on before it`() {
+        PendingOrdersQueue.update(
+            listOf(
+                order(10, "Isogen", isBeaten = false),
+                order(20, "Tritanium", isBeaten = false),
+                order(30, "Zydrine", isBeaten = false),
+            ),
+        )
+
+        PendingOrdersQueue.processNext() // 10
+        PendingOrdersQueue.processNext() // 20
+        PendingOrdersQueue.processPrevious() // back to 10
+        PendingOrdersQueue.currentOrderId.value shouldBe 10L
+
+        PendingOrdersQueue.processNext() // 20 again
+        PendingOrdersQueue.currentOrderId.value shouldBe 20L
+    }
+
+    @Test
+    fun `startFrom makes the next press act on the chosen order in either direction`() {
+        PendingOrdersQueue.update(
+            listOf(
+                order(10, "Isogen", isBeaten = false),
+                order(20, "Tritanium", isBeaten = false),
+                order(30, "Zydrine", isBeaten = false),
+            ),
+        )
+        PendingOrdersQueue.startFrom(30L)
+
+        PendingOrdersQueue.processPrevious()
+        PendingOrdersQueue.currentOrderId.value shouldBe 30L
+
+        // One-shot: the backward walk continues from 30.
+        PendingOrdersQueue.processPrevious()
+        PendingOrdersQueue.currentOrderId.value shouldBe 20L
+    }
+
+    @Test
+    fun `processPrevious on an empty queue does nothing`() {
+        PendingOrdersQueue.processPrevious()
+
+        PendingOrdersQueue.currentOrderId.value shouldBe null
+    }
+
+    @Test
     fun `PendingOrder priceToSet uses the sigfig-adjusted competing price when beaten`() {
         val beatenSell = order(1, "Tritanium", isBeaten = true).copy(bestCompetingPrice = 100.0)
         val beatenBuy = beatenSell.copy(isBuyOrder = true)
