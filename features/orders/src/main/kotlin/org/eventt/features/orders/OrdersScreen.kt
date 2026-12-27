@@ -235,7 +235,7 @@ internal fun CharacterOrder.undercutPrice(comp: MarketComparison?): Double {
     return guardedSellPrice(
         ownPrice = price,
         undercutTarget = comp?.bestSell,
-        bestBuy = comp?.bestBuy,
+        bestBuy = comp?.bestBuyAny,
         stationSells = comp?.stationSells.orEmpty(),
         undercutTicks = UndercutTicks.count,
         mode = SellGuard.mode,
@@ -300,6 +300,21 @@ internal fun buyReaches(
 }
 
 /**
+ * Highest-priced buy reaching [stationId] among [orders]. Pass the whole region book to include
+ * the character's own buy orders — a sell priced at or under one of them fills instantly too.
+ */
+internal fun bestBuyReaching(
+    orders: List<Map<String, Any?>>,
+    stationId: Long,
+    systemId: Int?,
+    dist: () -> Map<Int, Int>,
+): Double? =
+    orders
+        .filter { (it["is_buy_order"] as? Boolean ?: false) && buyReaches(it, stationId, systemId, dist) }
+        .mapNotNull { (it["price"] as? Number)?.toDouble() }
+        .maxOrNull()
+
+/**
  * Best competing prices for a (typeId, locationId) pair, excluding the character's own orders.
  * bestSell is scoped to that exact station — buyers browsing a station's sell listings never see
  * ones sitting elsewhere in the region, so only same-station supply actually competes with a sell
@@ -316,6 +331,9 @@ internal data class MarketComparison(
     // Same-station competitor sells sorted ascending (bestSell = first). The SellGuard IGNORE mode
     // beats the first entry above the buy zone instead of one sitting inside it.
     val stationSells: List<Double> = emptyList(),
+    // Highest buy reaching this station including the character's own buy orders — a sell at or
+    // under it is filled instantly (even into our own buy), so the SellGuard guards on this one.
+    val bestBuyAny: Double? = bestBuy,
 )
 
 /** Net margin (%) of buying at [buyPrice] (cost includes buy broker fee) and reselling at [sellPrice] (revenue net of sales tax + sell broker fee). */
@@ -539,10 +557,14 @@ fun OrdersScreen(context: ViewContext?) {
                                 all.filter {
                                     (it["is_buy_order"] as? Boolean ?: false) && (it["order_id"] as? Number)?.toLong() !in ownIds
                                 }
-                            // Jump-ranged competing buys need the region graph to tell whether they reach us.
+                            // Jump-ranged competing buys need the region graph to tell whether they
+                            // reach us — for buy orders' own outbid check and for the guard's
+                            // best-bid floor, which covers sell orders too.
                             val needBuyJumps =
-                                ownOrdersForPair.any { it.isBuyOrder } &&
-                                    buysElsewhere.any { (it["range"] as? String)?.toIntOrNull() != null }
+                                all.any {
+                                    (it["is_buy_order"] as? Boolean ?: false) &&
+                                        (it["range"] as? String)?.toIntOrNull() != null
+                                }
                             // One entry per station this character actually has an active order at —
                             // bestSell only counts other sellers at that same station.
                             if ((needJumps || needBuyJumps) && graphReady.add(regionId)) JumpGraphService.ensureRegionGraph(regionId)
@@ -563,11 +585,9 @@ fun OrdersScreen(context: ViewContext?) {
                                     .orEmpty()
                             systemOf.forEach { (locationId, systemId) ->
                                 val dist = if (needJumps) distFrom(systemId) else null
-                                val bestBuy =
-                                    buysElsewhere
-                                        .filter { buyReaches(it, locationId, systemId) { distFrom(systemId) } }
-                                        .mapNotNull { (it["price"] as? Number)?.toDouble() }
-                                        .maxOrNull()
+                                val distForStation = { distFrom(systemId) }
+                                val bestBuy = bestBuyReaching(buysElsewhere, locationId, systemId, distForStation)
+                                val bestBuyAny = bestBuyReaching(all, locationId, systemId, distForStation)
                                 val regionSells =
                                     sellersElsewhere.mapNotNull { o ->
                                         val price = (o["price"] as? Number)?.toDouble() ?: return@mapNotNull null
@@ -576,7 +596,8 @@ fun OrdersScreen(context: ViewContext?) {
                                 val ordersHere = sellersElsewhere.filter { (it["location_id"] as? Number)?.toLong() == locationId }
                                 val stationSells = ordersHere.mapNotNull { (it["price"] as? Number)?.toDouble() }.sorted()
                                 val bestSell = stationSells.firstOrNull()
-                                result[typeId to locationId] = MarketComparison(bestSell, bestBuy, regionSells, stationSells)
+                                result[typeId to locationId] =
+                                    MarketComparison(bestSell, bestBuy, regionSells, stationSells, bestBuyAny)
                             }
                             val pairParams = mapOf("order_type" to "all", "type_id" to typeId.toString())
                             // The public order book's own "as of" time for this (typeId, regionId)
@@ -959,7 +980,7 @@ fun OrdersScreen(context: ViewContext?) {
                         regionId = order.regionId,
                         ownPrice = order.price,
                         bestCompetingPrice = if (order.isBuyOrder) comp?.bestBuy else comp?.bestSell,
-                        bestBuyPrice = comp?.bestBuy,
+                        bestBuyPrice = comp?.bestBuyAny,
                         stationSells = comp?.stationSells.orEmpty(),
                         isBeaten = isBeaten,
                     )

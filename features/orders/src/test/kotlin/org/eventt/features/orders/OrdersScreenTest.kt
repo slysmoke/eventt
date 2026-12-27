@@ -5,6 +5,9 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import org.eventt.core.database.OrderHistoryDao
 import org.eventt.features.orders.CostBasisService.FifoResult
 import org.eventt.features.orders.CostBasisService.InventoryItem
@@ -303,5 +306,68 @@ class OrdersScreenTest {
         buyReaches(buy(4L, perimeter, "solarsystem"), jita, jitaSys, dist) shouldBe false
         buyReaches(buy(5L, perimeter, "1"), jita, jitaSys, dist) shouldBe true
         buyReaches(buy(6L, 30000001, "5"), jita, jitaSys, dist) shouldBe false // not within reach
+    }
+
+    @Test
+    fun `bestBuyReaching takes the highest reaching buy, our own orders included`() {
+        val jita = 60003760L
+        val jitaSys = 30000142
+        val perimeter = 30000144
+        val dist = { mapOf(jitaSys to 0, perimeter to 1) }
+
+        fun buy(
+            loc: Long,
+            sys: Int,
+            range: String,
+            price: Double,
+        ) = mapOf<String, Any?>(
+            "is_buy_order" to true,
+            "location_id" to loc,
+            "system_id" to sys,
+            "range" to range,
+            "price" to price,
+        )
+
+        val sellListingAtStation =
+            mapOf<String, Any?>(
+                "is_buy_order" to false,
+                "location_id" to jita,
+                "system_id" to jitaSys,
+                "range" to "station",
+                "price" to 99.0,
+            )
+        val book =
+            listOf(
+                // Own buy parked in Perimeter with a 1-jump range — it reaches the Jita station.
+                buy(perimeter.toLong(), perimeter, "1", 77.01),
+                buy(jita, jitaSys, "station", 75.0),
+                sellListingAtStation,
+            )
+
+        bestBuyReaching(book, jita, jitaSys, dist) shouldBe 77.01
+        // Without the own buy the competitor at the station is all that is left.
+        bestBuyReaching(book.drop(1), jita, jitaSys, dist) shouldBe 75.0
+    }
+
+    @Test
+    fun `a sell is guarded against our own buy order reaching the station`() {
+        mockkObject(SellGuard)
+        try {
+            every { SellGuard.mode } returns SellGuardMode.IGNORE
+            every { SellGuard.ignoreTicks } returns 1
+            // Own buy 77.01 in Perimeter (range 1 jump) reaches the Jita station; competing sells
+            // at the station are 77.02 (inside the buy+1-tick zone) and 88.96 above it.
+            val comp =
+                MarketComparison(
+                    bestSell = 77.02,
+                    bestBuy = 75.0,
+                    stationSells = listOf(77.02, 88.96),
+                    bestBuyAny = 77.01,
+                )
+
+            activeOrder(price = 88.97).undercutPrice(comp) should (88.95 plusOrMinus TOLERANCE)
+        } finally {
+            unmockkObject(SellGuard)
+        }
     }
 }
