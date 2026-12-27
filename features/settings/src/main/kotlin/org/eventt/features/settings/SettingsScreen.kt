@@ -28,9 +28,6 @@ import org.eventt.core.everef.EveRefService
 import org.eventt.core.marketlogs.MarketLogPaths
 import org.eventt.core.staticdata.CitadelService
 import org.eventt.core.staticdata.StaticDataImporter
-import org.eventt.features.orders.PendingOrdersQueue
-import org.eventt.features.orders.SellGuard
-import org.eventt.features.orders.SellGuardMode
 import org.eventt.settings.generated.resources.*
 import org.eventt.ui.common.*
 import org.eventt.ui.theme.positiveColor
@@ -135,7 +132,6 @@ fun SettingsScreen() {
 
                     SettingsSection.TRADING -> {
                         CharacterFeesCard()
-                        SellGuardCard()
                     }
 
                     SettingsSection.HOTKEYS -> {
@@ -371,68 +367,6 @@ private fun SourceOption(
         }
     }
 }
-
-// Same guard the Orders toolbar picker writes: both bind to the cached SellGuard object, so a
-// change here is live on the hotkey path without a reload. Trade Calc keeps its own values.
-@Composable
-private fun SellGuardCard() {
-    val scope = rememberCoroutineScope()
-    var mode by remember { mutableStateOf(SellGuardMode.OFF) }
-    var ignoreTicks by remember { mutableStateOf(1) }
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            SellGuard.refresh()
-            mode = SellGuard.mode
-            ignoreTicks = SellGuard.ignoreTicks
-        }
-    }
-    Section(stringResource(Res.string.sell_guard_title), stringResource(Res.string.sell_guard_desc)) {
-        SellGuardMode.entries.forEach { m ->
-            SourceOption(
-                selected = mode == m,
-                title = stringResource(sgModeTitle(m)),
-                description = stringResource(sgModeDesc(m)),
-                onClick = {
-                    mode = m
-                    scope.launch(Dispatchers.IO) { SellGuard.mode = m }
-                    // Guarding implies skipping the buyout-bait sells in the Ctrl+Z cycle too.
-                    if (m == SellGuardMode.IGNORE) PendingOrdersQueue.enableDangerousExclusion()
-                },
-            )
-            if (mode == m && m != SellGuardMode.OFF) {
-                Row(
-                    Modifier.padding(start = 28.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        stringResource(Res.string.sell_guard_ticks_label),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AXIS_COLOR,
-                    )
-                    SellGuard.CHOICES.forEach { n ->
-                        Segment("$n", ignoreTicks == n) {
-                            ignoreTicks = n
-                            scope.launch(Dispatchers.IO) { SellGuard.ignoreTicks = n }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun sgModeTitle(m: SellGuardMode) =
-    when (m) {
-        SellGuardMode.OFF -> Res.string.sg_off_title
-        SellGuardMode.IGNORE -> Res.string.sg_ignore_title
-    }
-
-private fun sgModeDesc(m: SellGuardMode) =
-    when (m) {
-        SellGuardMode.OFF -> Res.string.sg_off_desc
-        SellGuardMode.IGNORE -> Res.string.sg_ignore_desc
-    }
 
 @Composable
 private fun SdeCard(

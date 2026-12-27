@@ -92,10 +92,4 @@ object SellGuard {
             cachedIgnore = v
             StaticDataDao.setSetting(IGNORE_SETTING, v.toString())
         }
-
-    /** Reload both from the DB — the settings screen writes through here to refresh the cache. */
-    fun refresh() {
-        cachedMode = null
-        cachedIgnore = null
-    }
 }
