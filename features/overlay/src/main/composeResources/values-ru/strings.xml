@@ -61,7 +61,8 @@
     <string name="tc_copy_manifest">Копировать сумму груза</string>
     <string name="tip_copy_manifest">После оценки вставленного списка груза положить его итог в ISK в буфер обмена.</string>
     <string name="tc_on">ВКЛ</string>
-    <string name="tc_scope">Охват стакана</string>
+    <string name="tc_scope_sell">Охват стакана: продажи</string>
+    <string name="tc_scope_buy">Охват стакана: покупки</string>
     <string name="tip_scope">Система: только ордера в вашей системе (0 прыжков), а если их нет — весь регион. Регион: все ордера из экспорта.</string>
     <string name="tc_scope_system">Система</string>
     <string name="tc_scope_region">Регион</string>

@@ -61,7 +61,8 @@
     <string name="tc_copy_manifest">Copy inventory total</string>
     <string name="tip_copy_manifest">After pricing a pasted cargo list, put its total ISK on the clipboard.</string>
     <string name="tc_on">ON</string>
-    <string name="tc_scope">Order book scope</string>
+    <string name="tc_scope_sell">Sell book scope</string>
+    <string name="tc_scope_buy">Buy book scope</string>
     <string name="tip_scope">System: only orders in your system (0 jumps), falling back to the region when there are none. Region: every order in the export.</string>
     <string name="tc_scope_system">System</string>
     <string name="tc_scope_region">Region</string>

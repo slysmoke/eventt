@@ -58,6 +58,24 @@ class TradeCalcTest {
         avgTopPrice(book, cheapestFirst = false, depthPct = 10) shouldBe 19.5
     }
 
+    // Stands in for MarketLogBookRow — scopeRows only reads jumps.
+    private data class Row(
+        val jumps: Int,
+    )
+
+    @Test
+    fun `book scope keeps the whole region or only the orders in your system`() {
+        val near = Row(jumps = 0)
+        val far = Row(jumps = 2)
+        val rows = listOf(near, far)
+        scopeRows(rows, BookScope.REGION, isGlobalMarket = false) { it.jumps } shouldBe rows
+        scopeRows(rows, BookScope.SYSTEM, isGlobalMarket = false) { it.jumps } shouldBe listOf(near)
+        // No orders in your system: the whole region is shown instead.
+        scopeRows(listOf(far), BookScope.SYSTEM, isGlobalMarket = false) { it.jumps } shouldBe listOf(far)
+        // PLEX trades on one global market, so the scope never filters it.
+        scopeRows(rows, BookScope.SYSTEM, isGlobalMarket = true) { it.jumps } shouldBe rows
+    }
+
     // Writes PNGs to build/trade-calc-screens/ for a look without launching the app.
     @Test
     fun `the calc renders quotes, flip, position, depth and settings`() {

@@ -150,7 +150,8 @@ internal val DEPTH_STEPS = listOf(1, 5, 10, 25)
 internal data class CalcSettings(
     val autoCopy: AutoCopy = AutoCopy.OFF,
     val autoCopyManifest: Boolean = false,
-    val scope: BookScope = BookScope.SYSTEM,
+    val sellScope: BookScope = BookScope.SYSTEM,
+    val buyScope: BookScope = BookScope.SYSTEM,
     val depthPct: Int = 5,
     // Kept as typed (digits only); blank = per-unit numbers only.
     val units: String = "",
@@ -163,7 +164,8 @@ internal data class CalcSettings(
     fun save(prefs: Preferences) {
         prefs.put("autoCopy", autoCopy.name)
         prefs.putBoolean("autoCopyManifest", autoCopyManifest)
-        prefs.put("scope", scope.name)
+        prefs.put("sellScope", sellScope.name)
+        prefs.put("buyScope", buyScope.name)
         prefs.putInt("depthPct", depthPct)
         prefs.put("units", units)
         prefs.put("costMode", costMode.name)
@@ -175,7 +177,13 @@ internal data class CalcSettings(
             CalcSettings(
                 autoCopy = runCatching { AutoCopy.valueOf(prefs.get("autoCopy", "OFF")) }.getOrDefault(AutoCopy.OFF),
                 autoCopyManifest = prefs.getBoolean("autoCopyManifest", false),
-                scope = runCatching { BookScope.valueOf(prefs.get("scope", "SYSTEM")) }.getOrDefault(BookScope.SYSTEM),
+                // "scope" is the old shared setting: both sides inherit it until each is saved.
+                sellScope =
+                    runCatching { BookScope.valueOf(prefs.get("sellScope", prefs.get("scope", "SYSTEM"))) }
+                        .getOrDefault(BookScope.SYSTEM),
+                buyScope =
+                    runCatching { BookScope.valueOf(prefs.get("buyScope", prefs.get("scope", "SYSTEM"))) }
+                        .getOrDefault(BookScope.SYSTEM),
                 depthPct = prefs.getInt("depthPct", 5).takeIf { it in DEPTH_STEPS } ?: 5,
                 units = prefs.get("units", ""),
                 costMode = runCatching { CostMode.valueOf(prefs.get("costMode", "FIFO")) }.getOrDefault(CostMode.FIFO),
@@ -383,12 +391,8 @@ private fun OverlayContent(
             val isGlobalMarket = event.typeId == PLEX_TYPE_ID
             val current = settings
 
-            fun <R : Any> scoped(
-                rows: List<R>,
-                jumps: (R) -> Int,
-            ) = if (isGlobalMarket || current.scope == BookScope.REGION) rows else rows.filter { jumps(it) == 0 }.ifEmpty { rows }
-            val sellRows = scoped(event.sellRows) { it.jumps }
-            val buyRows = scoped(event.buyRows) { it.jumps }
+            val sellRows = scopeRows(event.sellRows, current.sellScope, isGlobalMarket) { it.jumps }
+            val buyRows = scopeRows(event.buyRows, current.buyScope, isGlobalMarket) { it.jumps }
 
             val bestSell = sellRows.minByOrNull { it.price }
             val bestBuy = buyRows.maxByOrNull { it.price }
@@ -861,14 +865,8 @@ internal fun CalcSettingsPanel(
                 Segment(stringResource(Res.string.ac_off), !settings.autoCopyManifest) { onChange(settings.copy(autoCopyManifest = false)) }
                 Segment(stringResource(Res.string.tc_on), settings.autoCopyManifest) { onChange(settings.copy(autoCopyManifest = true)) }
             }
-            SettingRow(stringResource(Res.string.tc_scope), stringResource(Res.string.tip_scope)) {
-                Segment(stringResource(Res.string.tc_scope_system), settings.scope == BookScope.SYSTEM) {
-                    onChange(settings.copy(scope = BookScope.SYSTEM))
-                }
-                Segment(stringResource(Res.string.tc_scope_region), settings.scope == BookScope.REGION) {
-                    onChange(settings.copy(scope = BookScope.REGION))
-                }
-            }
+            ScopeRow(stringResource(Res.string.tc_scope_sell), settings.sellScope) { onChange(settings.copy(sellScope = it)) }
+            ScopeRow(stringResource(Res.string.tc_scope_buy), settings.buyScope) { onChange(settings.copy(buyScope = it)) }
             SettingRow(stringResource(Res.string.tc_depth_setting), stringResource(Res.string.tip_depth)) {
                 DEPTH_STEPS.forEach { d -> Segment("$d%", settings.depthPct == d) { onChange(settings.copy(depthPct = d)) } }
             }
@@ -899,6 +897,18 @@ internal fun CalcSettingsPanel(
                 color = AXIS_COLOR,
             )
         }
+    }
+}
+
+@Composable
+private fun ScopeRow(
+    label: String,
+    scope: BookScope,
+    onChange: (BookScope) -> Unit,
+) {
+    SettingRow(label, stringResource(Res.string.tip_scope)) {
+        Segment(stringResource(Res.string.tc_scope_system), scope == BookScope.SYSTEM) { onChange(BookScope.SYSTEM) }
+        Segment(stringResource(Res.string.tc_scope_region), scope == BookScope.REGION) { onChange(BookScope.REGION) }
     }
 }
 

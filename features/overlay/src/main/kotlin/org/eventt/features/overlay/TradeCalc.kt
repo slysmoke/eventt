@@ -87,3 +87,12 @@ internal fun avgTopPrice(
     val vol = top.sumOf { it.second }
     return if (vol > 0) top.sumOf { it.first * it.second } / vol else top.map { it.first }.average()
 }
+
+// Rows of one side of an order-book export that the scope keeps. PLEX trades on one global market,
+// so the scope never filters it.
+internal fun <R : Any> scopeRows(
+    rows: List<R>,
+    scope: BookScope,
+    isGlobalMarket: Boolean,
+    jumps: (R) -> Int,
+): List<R> = if (isGlobalMarket || scope == BookScope.REGION) rows else rows.filter { jumps(it) == 0 }.ifEmpty { rows }
