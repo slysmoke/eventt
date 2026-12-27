@@ -85,7 +85,7 @@
         <item quantity="other">±%1$s тика</item>
     </plurals>
     <string name="tip_undercut_ticks">На сколько ценовых тиков EVE хоткей и Enter сдвигают цену от лучшего конкурента: ниже лучшей продажи для sell-ордеров, выше лучшей покупки для buy-ордеров.</string>
-    <string name="sell_guard_ignore">защита: обход покупок</string>
+    <string name="sell_guard_ignore">защита цены продажи</string>
     <string name="tip_sell_guard">Не давать цене продажи попасть на лучший ордер на покупку, когда самая дешёвая конкурентная продажа стоит в паре тиков над ним: продажи внутри зоны «покупка + N тиков» не участвуют в расчёте — подрезается ближайшая продажа выше зоны, но не ниже самой границы.</string>
     <plurals name="sell_guard_ticks">
         <item quantity="one">%1$s тик</item>
