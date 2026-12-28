@@ -66,6 +66,9 @@ private const val SHOW_BEATEN_ONLY_SETTING = "orders.show_beaten_only"
 private const val HIDE_STANDING_SETTING = "orders.hide_standing"
 private const val MARGIN_RANGE_SETTING = "orders.buy_margin_range"
 
+// Buy-margin jump range from settings; the same zone widens buy competition.
+internal fun buyMarginRange(): Int = StaticDataDao.getSetting(MARGIN_RANGE_SETTING)?.toIntOrNull() ?: MarginRange.STATION
+
 internal data class CharacterOrder(
     val orderId: Long,
     val typeId: Int,
@@ -300,7 +303,26 @@ internal fun buyReaches(
 }
 
 /**
- * Highest-priced buy reaching [stationId] among [orders]. Pass the whole region book to include
+ * Whether a rival buy competes with our order at [stationId]: it reaches that station
+ * (see [buyReaches]) or, when the buy-margin range is wider than Station, sits within that
+ * many jumps of [systemId] — sellers in that zone can fill it, so it outbids ours there.
+ */
+internal fun buyCompetes(
+    order: Map<String, Any?>,
+    stationId: Long,
+    systemId: Int?,
+    marginRange: Int,
+    dist: () -> Map<Int, Int>,
+): Boolean {
+    if (buyReaches(order, stationId, systemId, dist)) return true
+    if (marginRange == MarginRange.STATION || systemId == null) return false
+    val sys = (order["system_id"] as? Number)?.toInt() ?: return false
+    if (marginRange == MarginRange.REGION || sys == systemId) return true
+    return (dist()[sys] ?: Int.MAX_VALUE) <= marginRange
+}
+
+/**
+ * Highest-priced buy competing at [stationId] among [orders]. Pass the whole region book to include
  * the character's own buy orders — a sell priced at or under one of them fills instantly too.
  */
 internal fun bestBuyReaching(
@@ -308,9 +330,10 @@ internal fun bestBuyReaching(
     stationId: Long,
     systemId: Int?,
     dist: () -> Map<Int, Int>,
+    marginRange: Int = MarginRange.STATION,
 ): Double? =
     orders
-        .filter { (it["is_buy_order"] as? Boolean ?: false) && buyReaches(it, stationId, systemId, dist) }
+        .filter { (it["is_buy_order"] as? Boolean ?: false) && buyCompetes(it, stationId, systemId, marginRange, dist) }
         .mapNotNull { (it["price"] as? Number)?.toDouble() }
         .maxOrNull()
 
@@ -318,8 +341,9 @@ internal fun bestBuyReaching(
  * Best competing prices for a (typeId, locationId) pair, excluding the character's own orders.
  * bestSell is scoped to that exact station — buyers browsing a station's sell listings never see
  * ones sitting elsewhere in the region, so only same-station supply actually competes with a sell
- * order. bestBuy is every buy that reaches that station by its range (see [buyReaches]): a buy
- * parked elsewhere with range Station doesn't compete with ours, a region-range one does.
+ * order. bestBuy is every buy that reaches that station by its range (see [buyReaches]) or sits
+ * within the buy-margin jump range (see [buyCompetes]): a Station-range buy elsewhere competes
+ * only once the margin range covers its system.
  */
 internal data class MarketComparison(
     val bestSell: Double?, // lowest sell from others at the same station — null means no sell competition there
@@ -419,9 +443,7 @@ fun OrdersScreen(context: ViewContext?) {
     // competing buy order region-wide. Off (show all) by default.
     var showOverbidOnly by remember { mutableStateOf(false) }
     var marginRange by remember { mutableStateOf(MarginRange.STATION) }
-    LaunchedEffect(Unit) {
-        marginRange = withContext(Dispatchers.IO) { StaticDataDao.getSetting(MARGIN_RANGE_SETTING)?.toIntOrNull() ?: MarginRange.STATION }
-    }
+    LaunchedEffect(Unit) { marginRange = withContext(Dispatchers.IO) { buyMarginRange() } }
     // Buy orders at least this far under the best bid are standing dip orders (see StandingOrders).
     var standingPct by remember { mutableStateOf(0.0) }
     LaunchedEffect(Unit) { standingPct = withContext(Dispatchers.IO) { StandingOrders.thresholdPct } }
@@ -586,7 +608,7 @@ fun OrdersScreen(context: ViewContext?) {
                             systemOf.forEach { (locationId, systemId) ->
                                 val dist = if (needJumps) distFrom(systemId) else null
                                 val distForStation = { distFrom(systemId) }
-                                val bestBuy = bestBuyReaching(buysElsewhere, locationId, systemId, distForStation)
+                                val bestBuy = bestBuyReaching(buysElsewhere, locationId, systemId, distForStation, marginRange)
                                 val bestBuyAny = bestBuyReaching(all, locationId, systemId, distForStation)
                                 val regionSells =
                                     sellersElsewhere.mapNotNull { o ->

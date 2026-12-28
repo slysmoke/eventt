@@ -80,6 +80,8 @@ object MarketWatchService {
         val prev = previouslyBeaten
         val beatenNow = mutableSetOf<Long>()
         val freshlyBeatenNames = mutableListOf<String>()
+        val marginRange = buyMarginRange()
+        val needZoneJumps = marginRange in 0 until MarginRange.REGION
 
         for ((key, orders) in active.groupBy { it.typeId to it.regionId }) {
             val (typeId, regionId) = key
@@ -105,7 +107,9 @@ object MarketWatchService {
 
             fun Map<String, Any?>.loc() = (get("location_id") as? Number)?.toLong()
 
-            if (orders.any { it.isBuyOrder } && book.any { it.isBuy() && (it["range"] as? String)?.toIntOrNull() != null }) {
+            if (orders.any { it.isBuyOrder } &&
+                (needZoneJumps || book.any { it.isBuy() && (it["range"] as? String)?.toIntOrNull() != null })
+            ) {
                 runCatching { JumpGraphService.ensureRegionGraph(regionId) }
             }
             val distances = mutableMapOf<Int, Map<Int, Int>>()
@@ -160,7 +164,7 @@ object MarketWatchService {
                         val bestBuy =
                             book
                                 .filter { it.isBuy() && (it.oid() ?: -1L) !in ownIds }
-                                .filter { buyReaches(it, order.locationId, sys) { distFrom(sys) } }
+                                .filter { buyCompetes(it, order.locationId, sys, marginRange) { distFrom(sys) } }
                                 .mapNotNull { it.price() }
                                 .maxOrNull()
                         bestBuy != null && bestBuy > livePrice && !StandingOrders.isStanding(livePrice, bestBuy)

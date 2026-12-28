@@ -350,6 +350,32 @@ class OrdersScreenTest {
     }
 
     @Test
+    fun `buy margin range counts rival buys within that many jumps for the reprice target`() {
+        val jita = 60003760L
+        val jitaSys = 30000142
+        val perimeter = 1044752365771L
+        val perimeterSys = 30000144
+        val dist = { mapOf(jitaSys to 1, perimeterSys to 0) }
+        // Jita buy at Station range, 1 jump from Perimeter — outbids our Perimeter order inside the zone.
+        val rivalJita =
+            mapOf<String, Any?>(
+                "is_buy_order" to true,
+                "location_id" to jita,
+                "system_id" to jitaSys,
+                "range" to "station",
+                "price" to 4_357_000.0,
+            )
+
+        bestBuyReaching(listOf(rivalJita), perimeter, perimeterSys, dist, MarginRange.STATION).shouldBeNull()
+        bestBuyReaching(listOf(rivalJita), perimeter, perimeterSys, dist, 0).shouldBeNull()
+        bestBuyReaching(listOf(rivalJita), perimeter, perimeterSys, dist, 1) shouldBe 4_357_000.0
+        bestBuyReaching(listOf(rivalJita), perimeter, perimeterSys, dist, MarginRange.REGION) shouldBe 4_357_000.0
+
+        val ownBuy = activeOrder(price = 4_354_000.0).copy(isBuyOrder = true, locationId = perimeter)
+        ownBuy.undercutPrice(MarketComparison(bestSell = null, bestBuy = 4_357_000.0)) shouldBe 4_358_000.0
+    }
+
+    @Test
     fun `a sell is guarded against our own buy order reaching the station`() {
         mockkObject(SellGuard)
         try {

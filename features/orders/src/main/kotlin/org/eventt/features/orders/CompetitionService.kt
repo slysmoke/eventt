@@ -46,7 +46,7 @@ object CompetitionService {
     /**
      * Persists the current best price per order book we hold an active order in, per station for
      * both sides: sell competition is what sits at that station, buy competition is every buy whose
-     * range reaches it (see [buyReaches]) — same rule as the reprice target. [buyStations] maps each
+     * range reaches it (see [buyReaches]). [buyStations] maps each
      * of our buy stations to its system; [dist] gives jumps from a system. [ts] must be the ESI
      * response's own Last-Modified so re-reads of a still-cached response dedup on the snapshot
      * table's primary key instead of minting fake ticks.
