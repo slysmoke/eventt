@@ -19,14 +19,15 @@ A desktop trading toolkit for EVE Online: market analysis, order management, P&L
 
 ## Global hotkeys
 
-These work even while the EVE client has focus.
+These work even while the EVE client has focus. The two queue keys are only active while the app is on a screen that has a queue to cycle — **Orders** or **Analysis**; on every other screen they are released and behave as ordinary keys. **Ctrl+M** works on any screen.
 
 | Hotkey | Action |
 |---|---|
 | **Ctrl+Z** | Next item of the active queue: on the Orders screen — cycles your own orders (long-term ones are skipped), on Analysis — the buy queue of the active tab (Station Trading, Inter-Region, or the Long-Term Investment ladder) |
+| **Ctrl+X** | Previous item of the active queue — the reverse of Ctrl+Z. Both keys share one position and wrap around; Ctrl+X steps back through the same price/volume steps, so pressing Ctrl+Z after it re-visits the step that was stepped over |
 | **Ctrl+M** | Open/close the Trade Calc overlay at the cursor |
 
-Both can be rebound in **Settings → Global Hotkeys** to any Ctrl/Alt/Shift combination with a letter or F1–F12.
+All three can be rebound in **Settings → Global Hotkeys** to any Ctrl/Alt/Shift combination with a letter or F1–F12.
 
 ---
 
@@ -109,7 +110,8 @@ Your active orders and everything around them. Tabs: **Sell / Buy / History / In
 - **Beaten orders**: the app compares your price against the best competing one (sell — at the same station, buy — region-wide) and highlights beaten orders in orange; the header shows an "N beaten" counter. A background watcher covers **every** character's orders as each order book's ESI cache expires — notifications and the beaten counter on the sidebar's Orders item stay live even while you're on another tab or switched to another character.
 - **Competition**: a per-order verdict built from a week of order-book snapshots (one per ~5-min ESI tick): **Calm / Contested / Bot war**, with time-on-top %, distinct rivals, and median survival before being undercut. The bot verdict comes from coverage, not speed — near-instant re-undercuts spread across 16+ hours of the day is not a human sleep schedule. Hover the cell for a plain-words breakdown of every number.
 - **Standing orders**: flag an order long-term (click its flag; drag or Ctrl/Shift-click to pick several rows) — it is no longer shown as beaten, notified about or cycled by Ctrl+Z, and stays out of the Dashboard's attention list. Buy orders at least the **Standing** threshold under the best bid count as dip orders automatically (off by default). **Hide standing** hides both kinds.
-- **The Ctrl+Z queue**: cycles through your orders (beaten first), opens the market window in-game, and puts the beat price on the clipboard (on EVE's 4-significant-figures grid; how many ticks to step past the best order is configurable). **One per item** visits only the most urgent order per item. The cycle position is keyed to the order and survives data refreshes. The **only beaten** toggle restricts the cycle to beaten orders. Clicking an order row repositions the cycle onto it.
+- **The Ctrl+Z queue**: cycles through your orders (beaten first, then dangerous sells), opens the market window in-game, and puts the beat price on the clipboard (on EVE's 4-significant-figures grid; how many ticks to step past the best order is configurable). **Ctrl+X** walks the same cycle backward, sharing the position with Ctrl+Z. **One per item** visits only the most urgent order per item. The cycle position is keyed to the order and survives data refreshes. The **only beaten** toggle restricts the cycle to beaten orders. Clicking an order row repositions the cycle onto it.
+- **Sell price guard**: keeps a sell's beat price from landing on the best buy order — when the cheapest competing sell sits a tick or two above the best bid, a plain undercut would be bought out the instant you place it. The **guard: skip near buy** toggle in the toolbar (with the zone width in ticks, 1 by default) ignores every same-station sell inside "best buy + N ticks" and undercuts the cheapest sell above the zone instead, never pricing below the zone line. The best buy counts every buy order that reaches the order's station by its range, your own included. Applies to the Ctrl+Z / Ctrl+X cycle and the row action (Enter / Open in game & copy price); buy orders are unaffected. The **no dangerous** filter in the table's filter row keeps sells whose unguarded beat price would land on the best buy out of the cycle; with it off they still cycle right after the beaten orders (beaten → dangerous → the rest).
 - **Notifications**: when an order becomes beaten — a system notification (tray, falling back to notify-send on Linux). Toggle with the bell next to Refresh Prices.
 - **Relist fees**: the app notices price changes on your orders via the public order book and tallies the modification fees paid, honoring the Advanced Broker Relations skill.
 - **Inventory** — FIFO stock: average cost basis (buy broker fee included), current sell price, profit/unit, realized P&L, and an **Age** column — how many days the oldest lot has been sitting (>30 days is highlighted). **Manual purchases** books stock bought outside the market (contracts, loot) at your own cost.
@@ -154,7 +156,9 @@ Direct player-to-player trading over the **Nostr** protocol (decentralized relay
 
 ### Settings
 
-**Language** (English / Russian, applied on restart), character fees (Sales Tax / Broker Fee / relist skill), global hotkeys, Marketlogs folder, SDE static-data import, EveRef price sync, P2P Market settings, Stream Overlay (accent color, autostart), database maintenance.
+**Language** (English / Russian, applied on restart), character fees (Sales Tax / Broker Fee / relist skill), global hotkeys, Marketlogs folder, SDE static-data import, EveRef price sync, P2P Market settings, Stream Overlay (accent color, autostart), **network proxy**, database maintenance.
+
+**Network proxy** (Settings → General): tick **Use proxy**, pick the type (HTTP or SOCKS5) and fill in host, port and — if the proxy requires it — username and password. All outgoing traffic goes through it: ESI, SSO login, updates, images, market history, P2P relays and the giveaway block explorers. The password is stored encrypted on this device. Changes apply immediately, no restart needed: HTTP clients are rebuilt and relays reconnect on their own.
 
 ---
 

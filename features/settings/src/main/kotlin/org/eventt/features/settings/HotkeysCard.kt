@@ -40,13 +40,14 @@ import org.eventt.ui.common.*
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Rebind the two global hotkeys by pressing the wanted combination: any mix of Ctrl/Alt/Shift
+ * Rebind the three global hotkeys by pressing the wanted combination: any mix of Ctrl/Alt/Shift
  * plus a letter or F1–F12 (at least one modifier — a bare letter grabbed system-wide would
  * swallow normal typing). Changes are saved and re-registered immediately.
  */
 @Composable
 internal fun HotkeysCard() {
     var queueCombo by remember { mutableStateOf(HotkeyCombo.QUEUE_DEFAULT) }
+    var prevQueueCombo by remember { mutableStateOf(HotkeyCombo.QUEUE_PREV_DEFAULT) }
     var overlayCombo by remember { mutableStateOf(HotkeyCombo.OVERLAY_DEFAULT) }
 
     LaunchedEffect(Unit) {
@@ -54,6 +55,9 @@ internal fun HotkeysCard() {
             queueCombo =
                 HotkeyCombo.parse(StaticDataDao.getSetting(HotkeyBindings.QUEUE_KEY_SETTING))
                     ?: HotkeyCombo.QUEUE_DEFAULT
+            prevQueueCombo =
+                HotkeyCombo.parse(StaticDataDao.getSetting(HotkeyBindings.QUEUE_PREV_KEY_SETTING))
+                    ?: HotkeyCombo.QUEUE_PREV_DEFAULT
             overlayCombo =
                 HotkeyCombo.parse(StaticDataDao.getSetting(HotkeyBindings.OVERLAY_KEY_SETTING))
                     ?: HotkeyCombo.OVERLAY_DEFAULT
@@ -72,15 +76,23 @@ internal fun HotkeysCard() {
         HotkeyCaptureRow(
             label = stringResource(Res.string.hotkey_cycle_queue),
             combo = queueCombo,
-            takenCombo = overlayCombo,
+            takenCombos = listOf(prevQueueCombo, overlayCombo),
             onPick = { queueCombo = it },
             settingKey = HotkeyBindings.QUEUE_KEY_SETTING,
             save = ::save,
         )
         HotkeyCaptureRow(
+            label = stringResource(Res.string.hotkey_cycle_queue_prev),
+            combo = prevQueueCombo,
+            takenCombos = listOf(queueCombo, overlayCombo),
+            onPick = { prevQueueCombo = it },
+            settingKey = HotkeyBindings.QUEUE_PREV_KEY_SETTING,
+            save = ::save,
+        )
+        HotkeyCaptureRow(
             label = stringResource(Res.string.hotkey_toggle_calc),
             combo = overlayCombo,
-            takenCombo = queueCombo,
+            takenCombos = listOf(queueCombo, prevQueueCombo),
             onPick = { overlayCombo = it },
             settingKey = HotkeyBindings.OVERLAY_KEY_SETTING,
             save = ::save,
@@ -135,7 +147,7 @@ private val BINDABLE_KEYS =
 private fun HotkeyCaptureRow(
     label: String,
     combo: HotkeyCombo,
-    takenCombo: HotkeyCombo,
+    takenCombos: List<HotkeyCombo>,
     onPick: (HotkeyCombo) -> Unit,
     settingKey: String,
     save: suspend (String, HotkeyCombo) -> Unit,
@@ -145,8 +157,7 @@ private fun HotkeyCaptureRow(
     var pendingSave by remember { mutableStateOf<HotkeyCombo?>(null) }
     val hintKeys = stringResource(Res.string.hotkey_hint_keys)
     val hintModifier = stringResource(Res.string.hotkey_hint_modifier)
-    // A picked combo can only clash with takenCombo, so its label is known up front.
-    val hintTaken = stringResource(Res.string.hotkey_hint_taken, takenCombo.label)
+    val hintTaken = stringResource(Res.string.hotkey_hint_taken)
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(pendingSave) {
@@ -214,7 +225,7 @@ private fun HotkeyCaptureRow(
                                         hint = hintModifier
                                     }
 
-                                    picked == takenCombo -> {
+                                    picked in takenCombos -> {
                                         hint = hintTaken
                                     }
 

@@ -36,7 +36,10 @@ import org.eventt.core.model.eveOutbidPrice
 import org.eventt.core.model.eveUndercutPrice
 import org.eventt.core.model.formatEveSigFigPrice
 import org.eventt.features.orders.CostBasisService
+import org.eventt.features.orders.SellGuard
+import org.eventt.features.orders.SellGuardMode
 import org.eventt.features.orders.UndercutTicks
+import org.eventt.features.orders.guardedSellPrice
 import org.eventt.overlay.generated.resources.*
 import org.eventt.ui.common.AXIS_COLOR
 import org.eventt.ui.common.KV
@@ -150,12 +153,17 @@ internal val DEPTH_STEPS = listOf(1, 5, 10, 25)
 internal data class CalcSettings(
     val autoCopy: AutoCopy = AutoCopy.OFF,
     val autoCopyManifest: Boolean = false,
-    val scope: BookScope = BookScope.SYSTEM,
+    val sellScope: BookScope = BookScope.SYSTEM,
+    val buyScope: BookScope = BookScope.SYSTEM,
     val depthPct: Int = 5,
     // Kept as typed (digits only); blank = per-unit numbers only.
     val units: String = "",
     val costMode: CostMode = CostMode.FIFO,
     val manualCost: String = "",
+    // Independent sell-price guard against the top buy order — same SellGuardMode as the Orders
+    // toolbar, but stored on the overlay's own prefs node so each side keeps its own values.
+    val sellGuardMode: SellGuardMode = SellGuardMode.OFF,
+    val sellGuardIgnoreTicks: Int = 1,
 ) {
     val unitsQty get() = units.toLongOrNull()?.takeIf { it > 0 }
     val manualCostValue get() = manualCost.toDoubleOrNull()?.takeIf { it > 0 }
@@ -163,11 +171,14 @@ internal data class CalcSettings(
     fun save(prefs: Preferences) {
         prefs.put("autoCopy", autoCopy.name)
         prefs.putBoolean("autoCopyManifest", autoCopyManifest)
-        prefs.put("scope", scope.name)
+        prefs.put("sellScope", sellScope.name)
+        prefs.put("buyScope", buyScope.name)
         prefs.putInt("depthPct", depthPct)
         prefs.put("units", units)
         prefs.put("costMode", costMode.name)
         prefs.put("manualCost", manualCost)
+        prefs.put("sellGuardMode", sellGuardMode.name)
+        prefs.putInt("sellGuardIgnoreTicks", sellGuardIgnoreTicks)
     }
 
     companion object {
@@ -175,11 +186,19 @@ internal data class CalcSettings(
             CalcSettings(
                 autoCopy = runCatching { AutoCopy.valueOf(prefs.get("autoCopy", "OFF")) }.getOrDefault(AutoCopy.OFF),
                 autoCopyManifest = prefs.getBoolean("autoCopyManifest", false),
-                scope = runCatching { BookScope.valueOf(prefs.get("scope", "SYSTEM")) }.getOrDefault(BookScope.SYSTEM),
+                // "scope" is the old shared setting: both sides inherit it until each is saved.
+                sellScope =
+                    runCatching { BookScope.valueOf(prefs.get("sellScope", prefs.get("scope", "SYSTEM"))) }
+                        .getOrDefault(BookScope.SYSTEM),
+                buyScope =
+                    runCatching { BookScope.valueOf(prefs.get("buyScope", prefs.get("scope", "SYSTEM"))) }
+                        .getOrDefault(BookScope.SYSTEM),
                 depthPct = prefs.getInt("depthPct", 5).takeIf { it in DEPTH_STEPS } ?: 5,
                 units = prefs.get("units", ""),
                 costMode = runCatching { CostMode.valueOf(prefs.get("costMode", "FIFO")) }.getOrDefault(CostMode.FIFO),
                 manualCost = prefs.get("manualCost", ""),
+                sellGuardMode = runCatching { SellGuardMode.valueOf(prefs.get("sellGuardMode", "OFF")) }.getOrDefault(SellGuardMode.OFF),
+                sellGuardIgnoreTicks = prefs.getInt("sellGuardIgnoreTicks", 1).coerceAtLeast(1),
             )
     }
 }
@@ -217,15 +236,55 @@ private fun copyBeatPrice(price: Double): String {
 }
 
 // Copies the auto-copy side's beat price; returns the copied text, or null when nothing was copied.
+// [stationSells] is the sell ladder (ascending) the guard in [settings] needs for IGNORE mode.
 private fun autoCopyBeatPrice(
     side: AutoCopy,
     bestSell: Double?,
     bestBuy: Double?,
+    stationSells: List<Double>,
+    settings: CalcSettings,
 ): String? =
     when (side) {
-        AutoCopy.SELL -> bestSell?.let { copyBeatPrice(eveUndercutPrice(it, UndercutTicks.count)) }
-        AutoCopy.BUY -> bestBuy?.let { copyBeatPrice(eveOutbidPrice(it, UndercutTicks.count)) }
-        AutoCopy.OFF -> null
+        AutoCopy.SELL -> {
+            guardedSellPrice(
+                ownPrice = null,
+                undercutTarget = bestSell,
+                bestBuy = bestBuy,
+                stationSells = stationSells,
+                undercutTicks = UndercutTicks.count,
+                mode = settings.sellGuardMode,
+                ignoreTicks = settings.sellGuardIgnoreTicks,
+            )?.let { copyBeatPrice(it) }
+        }
+
+        AutoCopy.BUY -> {
+            bestBuy?.let { copyBeatPrice(eveOutbidPrice(it, UndercutTicks.count)) }
+        }
+
+        AutoCopy.OFF -> {
+            null
+        }
+    }
+
+// The sell box's beat price, shown and re-copied on click. The guard only kicks in when both sides
+// come from the same book (file import or name lookup): a lone copied row has no opposite side, so
+// there is nothing to guard against there — same as the old behavior.
+internal fun sellBeatPrice(
+    sell: Quote?,
+    buy: Quote?,
+    settings: CalcSettings,
+): Double? =
+    sell?.let { q ->
+        val bestBuy = buy?.price?.takeIf { buy.source == q.source && q.source != PriceSource.CLIPBOARD }
+        guardedSellPrice(
+            ownPrice = null,
+            undercutTarget = q.price,
+            bestBuy = bestBuy,
+            stationSells = q.book.map { it.first }.sorted(),
+            undercutTicks = UndercutTicks.count,
+            mode = settings.sellGuardMode,
+            ignoreTicks = settings.sellGuardIgnoreTicks,
+        )
     }
 
 // Plain ISK total for a pasted inventory list — unlike copyBeatPrice this isn't a price tick to
@@ -338,6 +397,8 @@ private fun OverlayContent(
             }
             val p = ClipboardParser.parse(text)
             if (p != null) {
+                // Deliberately unguarded: a copied row carries no typeId, so the top buy order and
+                // the sell ladder to guard against are unknown here — only the book-backed paths below can guard.
                 if (p.isBuy) {
                     buy = p.toQuote()
                     lastClipboard = copyBeatPrice(eveOutbidPrice(p.price, UndercutTicks.count))
@@ -369,7 +430,8 @@ private fun OverlayContent(
             sell = bestSell?.let { Quote(it, loc, PriceSource.LOOKUP, book.first) }
             buy = bestBuy?.let { Quote(it, loc, PriceSource.LOOKUP, book.second) }
             // Beats the Jita (PLEX: global) book, not the station the user's order is in.
-            autoCopyBeatPrice(settings.autoCopy, bestSell, bestBuy)?.let { lastClipboard = it }
+            autoCopyBeatPrice(settings.autoCopy, bestSell, bestBuy, book.first.map { it.first }.sorted(), settings)
+                ?.let { lastClipboard = it }
         }
     }
 
@@ -383,12 +445,8 @@ private fun OverlayContent(
             val isGlobalMarket = event.typeId == PLEX_TYPE_ID
             val current = settings
 
-            fun <R : Any> scoped(
-                rows: List<R>,
-                jumps: (R) -> Int,
-            ) = if (isGlobalMarket || current.scope == BookScope.REGION) rows else rows.filter { jumps(it) == 0 }.ifEmpty { rows }
-            val sellRows = scoped(event.sellRows) { it.jumps }
-            val buyRows = scoped(event.buyRows) { it.jumps }
+            val sellRows = scopeRows(event.sellRows, current.sellScope, isGlobalMarket) { it.jumps }
+            val buyRows = scopeRows(event.buyRows, current.buyScope, isGlobalMarket) { it.jumps }
 
             val bestSell = sellRows.minByOrNull { it.price }
             val bestBuy = buyRows.maxByOrNull { it.price }
@@ -398,7 +456,8 @@ private fun OverlayContent(
             buy = bestBuy?.let { Quote(it.price, "", PriceSource.FILE, buyRows.map { r -> r.price to r.volRemaining.toLong() }) }
             typeId = event.typeId
             itemName = null
-            autoCopyBeatPrice(current.autoCopy, bestSell?.price, bestBuy?.price)?.let { lastClipboard = it }
+            autoCopyBeatPrice(current.autoCopy, bestSell?.price, bestBuy?.price, sellRows.map { it.price }.sorted(), current)
+                ?.let { lastClipboard = it }
             val global = getString(Res.string.global_market)
             val (sellLoc, buyLoc, name) =
                 withContext(Dispatchers.IO) {
@@ -554,7 +613,7 @@ internal fun TradeCalcBody(
             QuoteBox(
                 stringResource(Res.string.price_sell),
                 sell,
-                sell?.let { eveUndercutPrice(it.price, UndercutTicks.count) },
+                sellBeatPrice(sell, buy, settings),
                 negativeColor,
                 autoCopy = settings.autoCopy == AutoCopy.SELL,
                 onAutoCopy = { toggle(AutoCopy.SELL) },
@@ -861,14 +920,8 @@ internal fun CalcSettingsPanel(
                 Segment(stringResource(Res.string.ac_off), !settings.autoCopyManifest) { onChange(settings.copy(autoCopyManifest = false)) }
                 Segment(stringResource(Res.string.tc_on), settings.autoCopyManifest) { onChange(settings.copy(autoCopyManifest = true)) }
             }
-            SettingRow(stringResource(Res.string.tc_scope), stringResource(Res.string.tip_scope)) {
-                Segment(stringResource(Res.string.tc_scope_system), settings.scope == BookScope.SYSTEM) {
-                    onChange(settings.copy(scope = BookScope.SYSTEM))
-                }
-                Segment(stringResource(Res.string.tc_scope_region), settings.scope == BookScope.REGION) {
-                    onChange(settings.copy(scope = BookScope.REGION))
-                }
-            }
+            ScopeRow(stringResource(Res.string.tc_scope_sell), settings.sellScope) { onChange(settings.copy(sellScope = it)) }
+            ScopeRow(stringResource(Res.string.tc_scope_buy), settings.buyScope) { onChange(settings.copy(buyScope = it)) }
             SettingRow(stringResource(Res.string.tc_depth_setting), stringResource(Res.string.tip_depth)) {
                 DEPTH_STEPS.forEach { d -> Segment("$d%", settings.depthPct == d) { onChange(settings.copy(depthPct = d)) } }
             }
@@ -893,12 +946,42 @@ internal fun CalcSettingsPanel(
                 }
             }
             HorizontalDivider(color = outline())
+            SettingRow(stringResource(Res.string.tc_sell_guard), stringResource(Res.string.tip_tc_sell_guard)) {
+                Segment(
+                    stringResource(Res.string.ac_off),
+                    settings.sellGuardMode == SellGuardMode.OFF,
+                ) { onChange(settings.copy(sellGuardMode = SellGuardMode.OFF)) }
+                Segment(
+                    stringResource(Res.string.tc_sg_ignore),
+                    settings.sellGuardMode == SellGuardMode.IGNORE,
+                ) { onChange(settings.copy(sellGuardMode = SellGuardMode.IGNORE)) }
+            }
+            if (settings.sellGuardMode != SellGuardMode.OFF) {
+                SettingRow(stringResource(Res.string.tc_sg_ticks), stringResource(Res.string.tip_tc_sell_guard)) {
+                    SellGuard.CHOICES.forEach { n ->
+                        Segment("$n", settings.sellGuardIgnoreTicks == n) { onChange(settings.copy(sellGuardIgnoreTicks = n)) }
+                    }
+                }
+            }
+            HorizontalDivider(color = outline())
             Text(
                 stringResource(Res.string.tc_fees_from_char, feePct(fees.broker), feePct(fees.tax)),
                 style = MaterialTheme.typography.labelSmall,
                 color = AXIS_COLOR,
             )
         }
+    }
+}
+
+@Composable
+private fun ScopeRow(
+    label: String,
+    scope: BookScope,
+    onChange: (BookScope) -> Unit,
+) {
+    SettingRow(label, stringResource(Res.string.tip_scope)) {
+        Segment(stringResource(Res.string.tc_scope_system), scope == BookScope.SYSTEM) { onChange(BookScope.SYSTEM) }
+        Segment(stringResource(Res.string.tc_scope_region), scope == BookScope.REGION) { onChange(BookScope.REGION) }
     }
 }
 

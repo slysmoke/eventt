@@ -27,6 +27,7 @@ class PendingOrdersQueueTest {
         PendingOrdersQueue.clear()
         PendingOrdersQueue.onlyBeaten = false
         PendingOrdersQueue.skipDuplicates = false
+        PendingOrdersQueue.excludeDangerous = false
         unmockkObject(EsiClient)
     }
 
@@ -97,6 +98,22 @@ class PendingOrdersQueueTest {
 
         PendingOrdersQueue.size shouldBe 4
         PendingOrdersQueue.currentPosition shouldBe 1
+    }
+
+    @Test
+    fun `update places dangerous sells between the beaten and the clean orders`() {
+        // Own price already at the 99.99 buy with nothing to beat: a plain paste is an instant buyout.
+        val dangerous = order(2, "Tritanium", isBeaten = false).copy(ownPrice = 99.99, bestBuyPrice = 99.99)
+        val beaten = order(1, "Zydrine", isBeaten = true)
+        val clean = order(3, "Isogen", isBeaten = false)
+        PendingOrdersQueue.update(listOf(clean, dangerous, beaten))
+
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 1L
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 2L
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 3L
     }
 
     @Test
@@ -178,6 +195,24 @@ class PendingOrdersQueueTest {
     }
 
     @Test
+    fun `excludeDangerous keeps out sells whose plain undercut would land on the buy order`() {
+        PendingOrdersQueue.excludeDangerous = true
+        // Undercutting 100.0 by a tick is 99.9 — at or under the 99.99 buy, so this one is skipped.
+        val dangerous = order(20, "Zydrine", isBeaten = true).copy(bestCompetingPrice = 100.0, bestBuyPrice = 99.99)
+        // 104.9 clears the buy; the last order has no buy data at all.
+        val safe = order(10, "Tritanium", isBeaten = true).copy(bestCompetingPrice = 105.0, bestBuyPrice = 99.99)
+        val blind = order(30, "Isogen", isBeaten = false)
+        PendingOrdersQueue.update(listOf(safe, dangerous, blind))
+
+        PendingOrdersQueue.size shouldBe 2
+
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 10L
+        PendingOrdersQueue.processNext()
+        PendingOrdersQueue.currentOrderId.value shouldBe 30L
+    }
+
+    @Test
     fun `skipDuplicates cycles one order per item, keeping the beaten one`() {
         PendingOrdersQueue.skipDuplicates = true
         PendingOrdersQueue.update(
@@ -222,6 +257,72 @@ class PendingOrdersQueueTest {
     @Test
     fun `processNext on an empty queue does nothing`() {
         PendingOrdersQueue.processNext()
+
+        PendingOrdersQueue.currentOrderId.value shouldBe null
+    }
+
+    @Test
+    fun `processPrevious enters the tail of a fresh queue and cycles backward`() {
+        PendingOrdersQueue.update(
+            listOf(
+                order(10, "Tritanium", isBeaten = false),
+                order(20, "Zydrine", isBeaten = false),
+            ),
+        )
+
+        PendingOrdersQueue.processPrevious() // fresh -> tail
+        PendingOrdersQueue.currentOrderId.value shouldBe 20L
+        PendingOrdersQueue.currentPosition shouldBe 1
+
+        PendingOrdersQueue.processPrevious() // 20 -> 10
+        PendingOrdersQueue.currentOrderId.value shouldBe 10L
+        PendingOrdersQueue.currentPosition shouldBe 2
+
+        PendingOrdersQueue.processPrevious() // wraps: 10 -> 20
+        PendingOrdersQueue.currentOrderId.value shouldBe 20L
+    }
+
+    @Test
+    fun `processNext after processPrevious re-visits the order acted on before it`() {
+        PendingOrdersQueue.update(
+            listOf(
+                order(10, "Isogen", isBeaten = false),
+                order(20, "Tritanium", isBeaten = false),
+                order(30, "Zydrine", isBeaten = false),
+            ),
+        )
+
+        PendingOrdersQueue.processNext() // 10
+        PendingOrdersQueue.processNext() // 20
+        PendingOrdersQueue.processPrevious() // back to 10
+        PendingOrdersQueue.currentOrderId.value shouldBe 10L
+
+        PendingOrdersQueue.processNext() // 20 again
+        PendingOrdersQueue.currentOrderId.value shouldBe 20L
+    }
+
+    @Test
+    fun `startFrom makes the next press act on the chosen order in either direction`() {
+        PendingOrdersQueue.update(
+            listOf(
+                order(10, "Isogen", isBeaten = false),
+                order(20, "Tritanium", isBeaten = false),
+                order(30, "Zydrine", isBeaten = false),
+            ),
+        )
+        PendingOrdersQueue.startFrom(30L)
+
+        PendingOrdersQueue.processPrevious()
+        PendingOrdersQueue.currentOrderId.value shouldBe 30L
+
+        // One-shot: the backward walk continues from 30.
+        PendingOrdersQueue.processPrevious()
+        PendingOrdersQueue.currentOrderId.value shouldBe 20L
+    }
+
+    @Test
+    fun `processPrevious on an empty queue does nothing`() {
+        PendingOrdersQueue.processPrevious()
 
         PendingOrdersQueue.currentOrderId.value shouldBe null
     }

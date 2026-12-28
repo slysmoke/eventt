@@ -217,8 +217,9 @@ fun EventtApp() {
 
         // Tell the global hotkey which screen's queue (Orders vs Station Trading) Ctrl+Z should
         // act on — every visited screen keeps running in the background, so this can't be inferred
-        // from which queue was updated most recently.
-        LaunchedEffect(selectedScreen) { GlobalHotkeyService.activeScreen = selectedScreen }
+        // from which queue was updated most recently. Screens without a queue also get the queue
+        // hotkeys released, so the keys behave normally there.
+        LaunchedEffect(selectedScreen) { GlobalHotkeyService.onScreenChanged(selectedScreen) }
 
         // Cross-tab deep link (e.g. "view price" from an Orders row) — jump to Market as soon
         // as something requests it; MarketBrowserScreen does the actual preselect + clears it.

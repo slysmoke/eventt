@@ -57,10 +57,11 @@
     <string name="global_hotkeys">Global Hotkeys</string>
     <string name="global_hotkeys_desc">System-wide — they trigger even while the EVE client has focus. Click a binding, then press the combination you want (Ctrl/Alt/Shift + a letter or F1–F12, at least one modifier). Extra mouse buttons: bind them to this combination in your mouse software (Logitech G HUB, Razer Synapse, input-remapper on Linux).</string>
     <string name="hotkey_cycle_queue">Cycle order/trade queue</string>
+    <string name="hotkey_cycle_queue_prev">Cycle order/trade queue backward</string>
     <string name="hotkey_toggle_calc">Toggle Trade Calc overlay</string>
     <string name="hotkey_hint_keys">Press Ctrl/Alt/Shift + a letter (A–Z) or F1–F12</string>
     <string name="hotkey_hint_modifier">Hold at least one modifier (Ctrl/Alt/Shift)</string>
-    <string name="hotkey_hint_taken">%1$s is already used by the other hotkey</string>
+    <string name="hotkey_hint_taken">This combination is already used by another hotkey</string>
     <string name="press_keys">Press keys…</string>
     <string name="p2p_identity_title">P2P Market Identity (Nostr)</string>
     <string name="p2p_identity_desc">Each character gets its own P2P Market identity automatically. The active one always follows whichever character you have selected in the app (even via a corporation) — export/import moves a key to another machine.</string>
@@ -114,4 +115,15 @@
     <string name="overlay_from_today">From today</string>
     <string name="overlay_from_date">From %1$s</string>
     <string name="overlay_restart_today">Restart from today</string>
+    <string name="proxy_title">Network proxy</string>
+    <string name="proxy_desc">Route all app traffic (ESI, SSO, updates, images, P2P relays) through a proxy. Changes apply immediately.</string>
+    <string name="proxy_enabled">Use proxy</string>
+    <string name="proxy_type_http">HTTP</string>
+    <string name="proxy_type_socks5">SOCKS5</string>
+    <string name="proxy_host">Host</string>
+    <string name="proxy_port">Port</string>
+    <string name="proxy_username">Username</string>
+    <string name="proxy_password">Password</string>
+    <string name="proxy_applied">Proxy settings apply immediately — no restart needed.</string>
+    <string name="proxy_auth_note">Username and password are optional; the password is stored encrypted on this device.</string>
 </resources>

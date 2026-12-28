@@ -22,11 +22,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import org.eventt.core.database.NetProxy
 import org.eventt.core.database.NostrOrderDao
 import org.eventt.core.database.NostrOrderModel
 import org.eventt.core.database.NostrOutboxDao
 import org.eventt.core.database.NostrRelayDao
 import org.eventt.core.database.NostrReservationModel
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 
 sealed class NostrRelayEvent {
@@ -143,7 +145,26 @@ object NostrRelayManager {
                         .Builder()
                         .callTimeout(0, TimeUnit.MILLISECONDS)
                         .pingInterval(25, TimeUnit.SECONDS)
-                        .build()
+                        .apply {
+                            val resolved = NetProxy.current
+                            if (resolved == null) {
+                                proxy(Proxy.NO_PROXY)
+                            } else {
+                                proxy(resolved.javaProxy)
+                                resolved.authHeader?.let { header ->
+                                    proxyAuthenticator { _, response ->
+                                        if (response.request.header("Proxy-Authorization") != null) {
+                                            null
+                                        } else {
+                                            response.request
+                                                .newBuilder()
+                                                .header("Proxy-Authorization", header)
+                                                .build()
+                                        }
+                                    }
+                                }
+                            }
+                        }.build()
                 val websocketBuilder: WebsocketBuilder = BasicOkHttpWebSocket.Builder { httpClient }
                 val c = NostrClient(websocketBuilder, s)
                 client = c

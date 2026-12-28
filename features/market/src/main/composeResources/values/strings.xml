@@ -59,7 +59,7 @@
     <string name="stopped_found">Stopped — %1$s opportunities found so far</string>
     <string name="checked_found">%1$s/%2$s checked, %3$s found</string>
     <string name="fetching_a4e">Fetching Adam4EVE flow…</string>
-    <string name="hotkey_cycles">%1$s cycles %2$s item(s) — position %3$s/%4$s</string>
+    <string name="hotkey_cycles">%1$s cycle %2$s item(s) — position %3$s/%4$s</string>
     <string name="vol_pct">Vol %</string>
     <string name="min_vol">Min Vol</string>
     <string name="max_buy">Max Buy</string>

@@ -63,10 +63,11 @@
     <string name="global_hotkeys">Глобальные горячие клавиши</string>
     <string name="global_hotkeys_desc">Работают во всей системе — даже когда в фокусе клиент EVE. Нажмите на привязку, затем нужную комбинацию (Ctrl/Alt/Shift + буква или F1–F12, хотя бы один модификатор). Дополнительные кнопки мыши: назначьте им эту комбинацию в ПО мыши (Logitech G HUB, Razer Synapse, input-remapper в Linux).</string>
     <string name="hotkey_cycle_queue">Перебор очереди ордеров/сделок</string>
+    <string name="hotkey_cycle_queue_prev">Перебор очереди ордеров/сделок назад</string>
     <string name="hotkey_toggle_calc">Показать/скрыть оверлей Trade Calc</string>
     <string name="hotkey_hint_keys">Нажмите Ctrl/Alt/Shift + букву (A–Z) или F1–F12</string>
     <string name="hotkey_hint_modifier">Удерживайте хотя бы один модификатор (Ctrl/Alt/Shift)</string>
-    <string name="hotkey_hint_taken">%1$s уже занято другой горячей клавишей</string>
+    <string name="hotkey_hint_taken">Эта комбинация уже занята другой горячей клавишей</string>
     <string name="press_keys">Нажмите клавиши…</string>
     <string name="p2p_identity_title">Личность P2P-рынка (Nostr)</string>
     <string name="p2p_identity_desc">Каждый персонаж автоматически получает свою личность на P2P-рынке. Активная всегда соответствует персонажу, выбранному в приложении (в том числе через корпорацию), — экспорт/импорт переносит ключ на другой компьютер.</string>
@@ -120,4 +121,15 @@
     <string name="overlay_from_today">С сегодня</string>
     <string name="overlay_from_date">С %1$s</string>
     <string name="overlay_restart_today">Начать заново с сегодня</string>
+    <string name="proxy_title">Сетевой прокси</string>
+    <string name="proxy_desc">Направлять весь трафик приложения (ESI, SSO, обновления, изображения, P2P-релей) через прокси. Изменения применяются сразу.</string>
+    <string name="proxy_enabled">Использовать прокси</string>
+    <string name="proxy_type_http">HTTP</string>
+    <string name="proxy_type_socks5">SOCKS5</string>
+    <string name="proxy_host">Хост</string>
+    <string name="proxy_port">Порт</string>
+    <string name="proxy_username">Имя пользователя</string>
+    <string name="proxy_password">Пароль</string>
+    <string name="proxy_applied">Настройки прокси применяются сразу — перезапуск не требуется.</string>
+    <string name="proxy_auth_note">Имя пользователя и пароль необязательны; пароль хранится в зашифрованном виде на этом устройстве.</string>
 </resources>

@@ -61,7 +61,8 @@
     <string name="tc_copy_manifest">Copy inventory total</string>
     <string name="tip_copy_manifest">After pricing a pasted cargo list, put its total ISK on the clipboard.</string>
     <string name="tc_on">ON</string>
-    <string name="tc_scope">Order book scope</string>
+    <string name="tc_scope_sell">Sell book scope</string>
+    <string name="tc_scope_buy">Buy book scope</string>
     <string name="tip_scope">System: only orders in your system (0 jumps), falling back to the region when there are none. Region: every order in the export.</string>
     <string name="tc_scope_system">System</string>
     <string name="tc_scope_region">Region</string>
@@ -75,6 +76,10 @@
     <string name="tc_manual_cost">My cost / unit</string>
     <string name="tip_manual_cost">What one unit cost you, all-in (include the broker fee if you bought with a buy order).</string>
     <string name="tc_fees_from_char">Fees from the selected character (Settings › Character Fees): broker %1$s, sales tax %2$s.</string>
+    <string name="tc_sell_guard">Sell guard vs buy</string>
+    <string name="tc_sg_ignore">Skip</string>
+    <string name="tip_tc_sell_guard">Stop the copied sell price from landing on the best buy order when the cheapest sell sits just above it: sells inside the best-buy + N ticks zone are skipped and the cheapest sell above the zone is undercut instead, floored at the zone line. Applies to the SELL box and auto-copy from an imported book or a copied name; a manually copied row can\'t be guarded.</string>
+    <string name="tc_sg_ticks">Ticks above best buy</string>
     <string name="tc_auto_copy">AUTO-COPY</string>
     <string name="so_live">LIVE</string>
     <string name="so_title">EVE Trading</string>

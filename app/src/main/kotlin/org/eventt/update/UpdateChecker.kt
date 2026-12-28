@@ -5,9 +5,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.eventt.AppVersion
 import org.eventt.app.generated.resources.*
+import org.eventt.core.database.NetProxy
 import org.eventt.core.model.AppPaths
 import org.eventt.core.model.stringBlocking
 import java.io.File
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
@@ -36,12 +38,40 @@ sealed class UpdateProgress {
 
 object UpdateChecker {
     private val json = Json { ignoreUnknownKeys = true }
-    private val client =
+
+    @Volatile
+    private var client = buildClient()
+
+    /** Rebuilds the HTTP client so new proxy settings take effect; in-flight calls finish on the old one. */
+    internal fun rebuildClient() {
+        client = buildClient()
+    }
+
+    private fun buildClient(): OkHttpClient =
         OkHttpClient
             .Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
-            .build()
+            .apply {
+                val resolved = NetProxy.current
+                if (resolved == null) {
+                    proxy(Proxy.NO_PROXY)
+                } else {
+                    proxy(resolved.javaProxy)
+                    resolved.authHeader?.let { header ->
+                        proxyAuthenticator { _, response ->
+                            if (response.request.header("Proxy-Authorization") != null) {
+                                null
+                            } else {
+                                response.request
+                                    .newBuilder()
+                                    .header("Proxy-Authorization", header)
+                                    .build()
+                            }
+                        }
+                    }
+                }
+            }.build()
 
     private val os: String = System.getProperty("os.name").lowercase()
     private val platform: String =

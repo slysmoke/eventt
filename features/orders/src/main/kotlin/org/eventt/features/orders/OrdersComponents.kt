@@ -238,6 +238,41 @@ internal fun UndercutTicksPicker(
     }
 }
 
+// Sell price guard vs the top buy order (SellGuard): on/off segment + the zone width in ticks,
+// in the hotkey toolbar next to UndercutTicksPicker and styled like it.
+@Composable
+internal fun SellGuardPicker(
+    mode: SellGuardMode,
+    ignoreTicks: Int,
+    onMode: (SellGuardMode) -> Unit,
+    onIgnoreTicks: (Int) -> Unit,
+) {
+    Tip(stringResource(Res.string.tip_sell_guard)) {
+        Segment(stringResource(Res.string.sell_guard_ignore), mode == SellGuardMode.IGNORE) {
+            onMode(if (mode == SellGuardMode.IGNORE) SellGuardMode.OFF else SellGuardMode.IGNORE)
+        }
+    }
+    if (mode != SellGuardMode.OFF) {
+        var ticksOpen by remember { mutableStateOf(false) }
+        Box {
+            Tip(stringResource(Res.string.tip_sell_guard)) {
+                Segment(pluralStringResource(Res.plurals.sell_guard_ticks, ignoreTicks, ignoreTicks), true) { ticksOpen = true }
+            }
+            DropdownMenu(expanded = ticksOpen, onDismissRequest = { ticksOpen = false }) {
+                SellGuard.CHOICES.forEach { v ->
+                    DropdownMenuItem(
+                        text = { Text(pluralStringResource(Res.plurals.sell_guard_ticks, v, v)) },
+                        onClick = {
+                            ticksOpen = false
+                            onIgnoreTicks(v)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
 // ── KPI strips ────────────────────────────────────────────────────────────
 
 @Composable

@@ -90,6 +90,80 @@ class InterRegionQueueTest {
     }
 
     @Test
+    fun `processPrevious steps back through the price and volume phases and wraps`() {
+        InterRegionQueue.copyVolume = true
+        InterRegionQueue.update(listOf(item(1, "A"), item(2, "B")))
+
+        InterRegionQueue.processNext() // A, PRICE
+        InterRegionQueue.processNext() // A, VOLUME
+        InterRegionQueue.processNext() // B, PRICE -> pending B, VOLUME
+
+        InterRegionQueue.processPrevious() // steps back to A, VOLUME
+        InterRegionQueue.currentTypeId.value shouldBe 1
+        InterRegionQueue.currentPosition shouldBe 2 // pending B, PRICE
+
+        InterRegionQueue.processPrevious() // steps back to A, PRICE
+        InterRegionQueue.currentTypeId.value shouldBe 1
+        InterRegionQueue.currentPosition shouldBe 1 // pending A, VOLUME
+
+        InterRegionQueue.processPrevious() // wraps to B, VOLUME
+        InterRegionQueue.currentTypeId.value shouldBe 2
+    }
+
+    @Test
+    fun `processPrevious on a fresh queue enters the tail item's price step`() {
+        InterRegionQueue.update(listOf(item(1, "A"), item(2, "B")))
+
+        InterRegionQueue.processPrevious()
+        InterRegionQueue.currentTypeId.value shouldBe 2
+        InterRegionQueue.currentPosition shouldBe 2
+
+        InterRegionQueue.processNext() // tail item's volume, then wraps
+        InterRegionQueue.currentTypeId.value shouldBe 2
+        InterRegionQueue.currentPosition shouldBe 1
+    }
+
+    @Test
+    fun `with copyVolume off, processPrevious enters the tail and walks back item by item`() {
+        InterRegionQueue.copyVolume = false
+        InterRegionQueue.update(listOf(item(1, "A"), item(2, "B"), item(3, "C")))
+
+        InterRegionQueue.processPrevious() // fresh -> tail C, pending A
+        InterRegionQueue.currentTypeId.value shouldBe 3
+        InterRegionQueue.currentPosition shouldBe 1
+
+        InterRegionQueue.processPrevious() // back to B
+        InterRegionQueue.currentTypeId.value shouldBe 2
+
+        InterRegionQueue.processPrevious() // back to A
+        InterRegionQueue.currentTypeId.value shouldBe 1
+
+        InterRegionQueue.processPrevious() // wraps to C
+        InterRegionQueue.currentTypeId.value shouldBe 3
+    }
+
+    @Test
+    fun `processNext after processPrevious re-visits the step performed before it`() {
+        InterRegionQueue.copyVolume = false
+        InterRegionQueue.update(listOf(item(1, "A"), item(2, "B")))
+
+        InterRegionQueue.processNext() // A
+        InterRegionQueue.processNext() // B
+        InterRegionQueue.processPrevious() // A again
+        InterRegionQueue.currentTypeId.value shouldBe 1
+
+        InterRegionQueue.processNext() // B again
+        InterRegionQueue.currentTypeId.value shouldBe 2
+    }
+
+    @Test
+    fun `processPrevious on an empty queue does nothing`() {
+        InterRegionQueue.processPrevious()
+
+        InterRegionQueue.currentTypeId.value shouldBe null
+    }
+
+    @Test
     fun `clear resets the queue, position, and current item`() {
         InterRegionQueue.update(listOf(item(1, "A")))
         InterRegionQueue.processNext()

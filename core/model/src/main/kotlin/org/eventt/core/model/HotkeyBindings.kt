@@ -35,6 +35,7 @@ data class HotkeyCombo(
         val KEYS: List<String> = ('A'..'Z').map { it.toString() } + (1..12).map { "F$it" }
 
         val QUEUE_DEFAULT = HotkeyCombo(ctrl = true, alt = false, shift = false, key = "Z")
+        val QUEUE_PREV_DEFAULT = HotkeyCombo(ctrl = true, alt = false, shift = false, key = "X")
         val OVERLAY_DEFAULT = HotkeyCombo(ctrl = true, alt = false, shift = false, key = "M")
 
         /**
@@ -58,25 +59,31 @@ data class HotkeyCombo(
 }
 
 /**
- * Shared view of the two configurable global hotkeys. The app shell registers the native
+ * Shared view of the three configurable global hotkeys. The app shell registers the native
  * hotkeys and publishes the actual labels here; feature screens read them for display, and the
  * Settings screen calls [applyChange] after saving new combos so they take effect immediately.
  */
 object HotkeyBindings {
     const val QUEUE_KEY_SETTING = "hotkey.queue_key"
+    const val QUEUE_PREV_KEY_SETTING = "hotkey.queue_prev_key"
     const val OVERLAY_KEY_SETTING = "hotkey.overlay_key"
 
     private val _queueLabel = MutableStateFlow(HotkeyCombo.QUEUE_DEFAULT.label)
     val queueLabel: StateFlow<String> = _queueLabel.asStateFlow()
+
+    private val _queuePrevLabel = MutableStateFlow(HotkeyCombo.QUEUE_PREV_DEFAULT.label)
+    val queuePrevLabel: StateFlow<String> = _queuePrevLabel.asStateFlow()
 
     private val _overlayLabel = MutableStateFlow(HotkeyCombo.OVERLAY_DEFAULT.label)
     val overlayLabel: StateFlow<String> = _overlayLabel.asStateFlow()
 
     fun publishLabels(
         queue: String,
+        queuePrev: String,
         overlay: String,
     ) {
         _queueLabel.value = queue
+        _queuePrevLabel.value = queuePrev
         _overlayLabel.value = overlay
     }
 

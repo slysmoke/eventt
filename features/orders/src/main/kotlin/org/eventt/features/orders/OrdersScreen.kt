@@ -66,6 +66,9 @@ private const val SHOW_BEATEN_ONLY_SETTING = "orders.show_beaten_only"
 private const val HIDE_STANDING_SETTING = "orders.hide_standing"
 private const val MARGIN_RANGE_SETTING = "orders.buy_margin_range"
 
+// Buy-margin jump range from settings; the same zone widens buy competition.
+internal fun buyMarginRange(): Int = StaticDataDao.getSetting(MARGIN_RANGE_SETTING)?.toIntOrNull() ?: MarginRange.STATION
+
 internal data class CharacterOrder(
     val orderId: Long,
     val typeId: Int,
@@ -225,10 +228,22 @@ internal fun mergeRelistStats(
 // Whether a competitor currently beats this order — a cheaper sell at the same station, or a
 // higher buy region-wide. Single source for the hotkey queue, the header badge, and notifications.
 // The price Ctrl+Z / Enter copies: UndercutTicks EVE price steps past the best competing order
-// (above the best bid for a buy, under the best ask for a sell), or our own price with no competition.
+// (above the best bid for a buy, under the best ask for a sell), or our own price with no
+// competition. Sells go through [guardedSellPrice] so the result can't land on the top buy order.
 internal fun CharacterOrder.undercutPrice(comp: MarketComparison?): Double {
-    val base = (if (isBuyOrder) comp?.bestBuy else comp?.bestSell) ?: return price
-    return beatPrice(base, isBuyOrder)
+    if (isBuyOrder) {
+        val base = comp?.bestBuy ?: return price
+        return beatPrice(base, true)
+    }
+    return guardedSellPrice(
+        ownPrice = price,
+        undercutTarget = comp?.bestSell,
+        bestBuy = comp?.bestBuyAny,
+        stationSells = comp?.stationSells.orEmpty(),
+        undercutTicks = UndercutTicks.count,
+        mode = SellGuard.mode,
+        ignoreTicks = SellGuard.ignoreTicks,
+    ) ?: price
 }
 
 // Same rule the tables use for their long-term marker: flagged by hand, or a buy far enough under the bid.
@@ -288,11 +303,47 @@ internal fun buyReaches(
 }
 
 /**
+ * Whether a rival buy competes with our order at [stationId]: it reaches that station
+ * (see [buyReaches]) or, when the buy-margin range is wider than Station, sits within that
+ * many jumps of [systemId] — sellers in that zone can fill it, so it outbids ours there.
+ */
+internal fun buyCompetes(
+    order: Map<String, Any?>,
+    stationId: Long,
+    systemId: Int?,
+    marginRange: Int,
+    dist: () -> Map<Int, Int>,
+): Boolean {
+    if (buyReaches(order, stationId, systemId, dist)) return true
+    if (marginRange == MarginRange.STATION || systemId == null) return false
+    val sys = (order["system_id"] as? Number)?.toInt() ?: return false
+    if (marginRange == MarginRange.REGION || sys == systemId) return true
+    return (dist()[sys] ?: Int.MAX_VALUE) <= marginRange
+}
+
+/**
+ * Highest-priced buy competing at [stationId] among [orders]. Pass the whole region book to include
+ * the character's own buy orders — a sell priced at or under one of them fills instantly too.
+ */
+internal fun bestBuyReaching(
+    orders: List<Map<String, Any?>>,
+    stationId: Long,
+    systemId: Int?,
+    dist: () -> Map<Int, Int>,
+    marginRange: Int = MarginRange.STATION,
+): Double? =
+    orders
+        .filter { (it["is_buy_order"] as? Boolean ?: false) && buyCompetes(it, stationId, systemId, marginRange, dist) }
+        .mapNotNull { (it["price"] as? Number)?.toDouble() }
+        .maxOrNull()
+
+/**
  * Best competing prices for a (typeId, locationId) pair, excluding the character's own orders.
  * bestSell is scoped to that exact station — buyers browsing a station's sell listings never see
  * ones sitting elsewhere in the region, so only same-station supply actually competes with a sell
- * order. bestBuy is every buy that reaches that station by its range (see [buyReaches]): a buy
- * parked elsewhere with range Station doesn't compete with ours, a region-range one does.
+ * order. bestBuy is every buy that reaches that station by its range (see [buyReaches]) or sits
+ * within the buy-margin jump range (see [buyCompetes]): a Station-range buy elsewhere competes
+ * only once the margin range covers its system.
  */
 internal data class MarketComparison(
     val bestSell: Double?, // lowest sell from others at the same station — null means no sell competition there
@@ -301,6 +352,12 @@ internal data class MarketComparison(
     // buy-side margin's resale pool when its range is wider than the station (buy orders parked in
     // a structure near the hub). Jumps are Int.MAX_VALUE when not computed (Station/Region range).
     val regionSells: List<Pair<Double, Int>> = emptyList(),
+    // Same-station competitor sells sorted ascending (bestSell = first). The SellGuard IGNORE mode
+    // beats the first entry above the buy zone instead of one sitting inside it.
+    val stationSells: List<Double> = emptyList(),
+    // Highest buy reaching this station including the character's own buy orders — a sell at or
+    // under it is filled instantly (even into our own buy), so the SellGuard guards on this one.
+    val bestBuyAny: Double? = bestBuy,
 )
 
 /** Net margin (%) of buying at [buyPrice] (cost includes buy broker fee) and reselling at [sellPrice] (revenue net of sales tax + sell broker fee). */
@@ -386,9 +443,7 @@ fun OrdersScreen(context: ViewContext?) {
     // competing buy order region-wide. Off (show all) by default.
     var showOverbidOnly by remember { mutableStateOf(false) }
     var marginRange by remember { mutableStateOf(MarginRange.STATION) }
-    LaunchedEffect(Unit) {
-        marginRange = withContext(Dispatchers.IO) { StaticDataDao.getSetting(MARGIN_RANGE_SETTING)?.toIntOrNull() ?: MarginRange.STATION }
-    }
+    LaunchedEffect(Unit) { marginRange = withContext(Dispatchers.IO) { buyMarginRange() } }
     // Buy orders at least this far under the best bid are standing dip orders (see StandingOrders).
     var standingPct by remember { mutableStateOf(0.0) }
     LaunchedEffect(Unit) { standingPct = withContext(Dispatchers.IO) { StandingOrders.thresholdPct } }
@@ -418,14 +473,26 @@ fun OrdersScreen(context: ViewContext?) {
     // Ctrl+Z cycles only beaten orders when on (mirrors PendingOrdersQueue.onlyBeaten).
     var onlyBeaten by remember { mutableStateOf(PendingOrdersQueue.onlyBeaten) }
     var skipDuplicates by remember { mutableStateOf(PendingOrdersQueue.skipDuplicates) }
+    var excludeDangerous by remember { mutableStateOf(PendingOrdersQueue.excludeDangerous) }
     LaunchedEffect(Unit) {
         skipDuplicates = withContext(Dispatchers.IO) { StaticDataDao.getSetting(SKIP_DUPLICATES_SETTING) == "true" }
         PendingOrdersQueue.skipDuplicates = skipDuplicates
         onlyBeaten = withContext(Dispatchers.IO) { StaticDataDao.getSetting(ONLY_BEATEN_SETTING) == "true" }
         PendingOrdersQueue.onlyBeaten = onlyBeaten
+        excludeDangerous = withContext(Dispatchers.IO) { StaticDataDao.getSetting(EXCLUDE_DANGEROUS_SETTING) == "true" }
+        PendingOrdersQueue.excludeDangerous = excludeDangerous
     }
     var undercutTicks by remember { mutableStateOf(1) }
     LaunchedEffect(Unit) { undercutTicks = withContext(Dispatchers.IO) { UndercutTicks.count } }
+
+    // Sell price guard against landing on the top buy order (SellGuard) — mode + the zone width in ticks.
+    var sellGuardMode by remember { mutableStateOf(SellGuardMode.OFF) }
+    var sellGuardIgnoreTicks by remember { mutableStateOf(1) }
+    LaunchedEffect(Unit) {
+        val guard = withContext(Dispatchers.IO) { SellGuard.mode to SellGuard.ignoreTicks }
+        sellGuardMode = guard.first
+        sellGuardIgnoreTicks = guard.second
+    }
 
     // Tray notification when an order newly becomes beaten. Persisted; default on.
     var notifyBeaten by remember { mutableStateOf(true) }
@@ -512,10 +579,14 @@ fun OrdersScreen(context: ViewContext?) {
                                 all.filter {
                                     (it["is_buy_order"] as? Boolean ?: false) && (it["order_id"] as? Number)?.toLong() !in ownIds
                                 }
-                            // Jump-ranged competing buys need the region graph to tell whether they reach us.
+                            // Jump-ranged competing buys need the region graph to tell whether they
+                            // reach us — for buy orders' own outbid check and for the guard's
+                            // best-bid floor, which covers sell orders too.
                             val needBuyJumps =
-                                ownOrdersForPair.any { it.isBuyOrder } &&
-                                    buysElsewhere.any { (it["range"] as? String)?.toIntOrNull() != null }
+                                all.any {
+                                    (it["is_buy_order"] as? Boolean ?: false) &&
+                                        (it["range"] as? String)?.toIntOrNull() != null
+                                }
                             // One entry per station this character actually has an active order at —
                             // bestSell only counts other sellers at that same station.
                             if ((needJumps || needBuyJumps) && graphReady.add(regionId)) JumpGraphService.ensureRegionGraph(regionId)
@@ -536,19 +607,19 @@ fun OrdersScreen(context: ViewContext?) {
                                     .orEmpty()
                             systemOf.forEach { (locationId, systemId) ->
                                 val dist = if (needJumps) distFrom(systemId) else null
-                                val bestBuy =
-                                    buysElsewhere
-                                        .filter { buyReaches(it, locationId, systemId) { distFrom(systemId) } }
-                                        .mapNotNull { (it["price"] as? Number)?.toDouble() }
-                                        .maxOrNull()
+                                val distForStation = { distFrom(systemId) }
+                                val bestBuy = bestBuyReaching(buysElsewhere, locationId, systemId, distForStation, marginRange)
+                                val bestBuyAny = bestBuyReaching(all, locationId, systemId, distForStation)
                                 val regionSells =
                                     sellersElsewhere.mapNotNull { o ->
                                         val price = (o["price"] as? Number)?.toDouble() ?: return@mapNotNull null
                                         price to (dist?.get((o["system_id"] as? Number)?.toInt()) ?: Int.MAX_VALUE)
                                     }
                                 val ordersHere = sellersElsewhere.filter { (it["location_id"] as? Number)?.toLong() == locationId }
-                                val bestSell = ordersHere.mapNotNull { (it["price"] as? Number)?.toDouble() }.minOrNull()
-                                result[typeId to locationId] = MarketComparison(bestSell, bestBuy, regionSells)
+                                val stationSells = ordersHere.mapNotNull { (it["price"] as? Number)?.toDouble() }.sorted()
+                                val bestSell = stationSells.firstOrNull()
+                                result[typeId to locationId] =
+                                    MarketComparison(bestSell, bestBuy, regionSells, stationSells, bestBuyAny)
                             }
                             val pairParams = mapOf("order_type" to "all", "type_id" to typeId.toString())
                             // The public order book's own "as of" time for this (typeId, regionId)
@@ -931,6 +1002,8 @@ fun OrdersScreen(context: ViewContext?) {
                         regionId = order.regionId,
                         ownPrice = order.price,
                         bestCompetingPrice = if (order.isBuyOrder) comp?.bestBuy else comp?.bestSell,
+                        bestBuyPrice = comp?.bestBuyAny,
+                        stationSells = comp?.stationSells.orEmpty(),
                         isBeaten = isBeaten,
                     )
                 }
@@ -1004,9 +1077,10 @@ fun OrdersScreen(context: ViewContext?) {
             val beatenCount = tabActive.count { it.isBeatenBy(marketComparisons[it.typeId to it.locationId]) }
             if (tabActive.isNotEmpty() && actingCharId != null) {
                 val hotkeyLabel by HotkeyBindings.queueLabel.collectAsState()
+                val hotkeyPrevLabel by HotkeyBindings.queuePrevLabel.collectAsState()
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "⌨ $hotkeyLabel · " + pluralStringResource(Res.plurals.queue_orders, tabActive.size, tabActive.size),
+                    "⌨ $hotkeyLabel / $hotkeyPrevLabel · " + pluralStringResource(Res.plurals.queue_orders, tabActive.size, tabActive.size),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = Mono,
                     color = AXIS_COLOR,
@@ -1036,6 +1110,18 @@ fun OrdersScreen(context: ViewContext?) {
                     undercutTicks = v
                     scope.launch(Dispatchers.IO) { UndercutTicks.count = v }
                 }
+                SellGuardPicker(
+                    mode = sellGuardMode,
+                    ignoreTicks = sellGuardIgnoreTicks,
+                    onMode = { m ->
+                        sellGuardMode = m
+                        scope.launch(Dispatchers.IO) { SellGuard.mode = m }
+                    },
+                    onIgnoreTicks = { v ->
+                        sellGuardIgnoreTicks = v
+                        scope.launch(Dispatchers.IO) { SellGuard.ignoreTicks = v }
+                    },
+                )
             }
             Spacer(Modifier.weight(1f))
             if (actingCharId != null) {
@@ -1147,6 +1233,17 @@ fun OrdersScreen(context: ViewContext?) {
                         Segment(stringResource(Res.string.beaten_only), showBeatenOnly) {
                             showBeatenOnly = !showBeatenOnly
                             scope.launch(Dispatchers.IO) { StaticDataDao.setSetting(SHOW_BEATEN_ONLY_SETTING, showBeatenOnly.toString()) }
+                        }
+                    }
+                    if (activeTab <= 1) {
+                        Tip(stringResource(Res.string.exclude_dangerous_tip)) {
+                            Segment(stringResource(Res.string.exclude_dangerous), excludeDangerous) {
+                                excludeDangerous = !excludeDangerous
+                                PendingOrdersQueue.excludeDangerous = excludeDangerous
+                                scope.launch(Dispatchers.IO) {
+                                    StaticDataDao.setSetting(EXCLUDE_DANGEROUS_SETTING, excludeDangerous.toString())
+                                }
+                            }
                         }
                     }
                     if (activeTab == 1) {

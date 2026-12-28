@@ -59,7 +59,7 @@
     <string name="stopped_found">Остановлено — найдено возможностей: %1$s</string>
     <string name="checked_found">проверено %1$s/%2$s, найдено %3$s</string>
     <string name="fetching_a4e">Загрузка потока Adam4EVE…</string>
-    <string name="hotkey_cycles">%1$s перебирает предметы (%2$s) — позиция %3$s/%4$s</string>
+    <string name="hotkey_cycles">%1$s — перебор предметов (%2$s), позиция %3$s/%4$s</string>
     <string name="vol_pct">Объём, %</string>
     <string name="min_vol">Мин. объём</string>
     <string name="max_buy">Макс. цена</string>

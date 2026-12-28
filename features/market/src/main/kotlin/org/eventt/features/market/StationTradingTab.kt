@@ -656,10 +656,11 @@ internal fun StationTradingTab(
                     Spacer(Modifier.weight(1f))
                     if (charId != null && StationTradingQueue.size > 0) {
                         val hotkeyLabel by HotkeyBindings.queueLabel.collectAsState()
+                        val hotkeyPrevLabel by HotkeyBindings.queuePrevLabel.collectAsState()
                         Text(
                             stringResource(
                                 Res.string.hotkey_cycles,
-                                hotkeyLabel,
+                                "$hotkeyLabel / $hotkeyPrevLabel",
                                 StationTradingQueue.size,
                                 StationTradingQueue.currentPosition,
                                 StationTradingQueue.size,
