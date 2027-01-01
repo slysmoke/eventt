@@ -1,6 +1,6 @@
 [versions]
 kotlin = "2.4.20"
-compose = "1.11.1"
+compose = "1.13.0"
 # Since Compose 1.8 material3 no longer tracks the plugin version.
 compose-material3 = "1.9.0"
 # Frozen upstream; only core (Icons + materialIcon helpers) -- the extended icons we use are vendored in :ui:theme.
