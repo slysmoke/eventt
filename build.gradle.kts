@@ -6,7 +6,7 @@ import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.4.20" apply false
-    id("org.jetbrains.compose") version "1.11.1" apply false
+    id("org.jetbrains.compose") version "1.13.0" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
     alias(libs.plugins.kotlin.serialization) apply false
     id("org.jlleitschuh.gradle.ktlint") version "14.2.0" apply false
